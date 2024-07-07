@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory, flash
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_pymongo import PyMongo
 from bson.objectid import ObjectId
@@ -34,6 +34,10 @@ def load_user(user_id):
     user_doc = mongo.db.users.find_one({"_id": ObjectId(user_id)})
     return User(user_doc) if user_doc else None
 
+def is_allowed_user(email):
+    allowed_users_doc = mongo.db.allowed_users.find_one({"_id": "legs123456"})
+    return allowed_users_doc and email in allowed_users_doc.get('users', [])
+
 # Routes
 @app.route('/')
 @login_required
@@ -46,6 +50,10 @@ def login():
         email = request.form['email']
         password = request.form['password']
         
+        if not is_allowed_user(email):
+            flash('You are not allowed to access this application. Please contact the admin.', 'error')
+            return render_template('login.html')
+        
         user_doc = mongo.db.users.find_one({"email": email})
         if user_doc and user_doc['password'] == password:  # In production, use proper password hashing
             user = User(user_doc)
@@ -53,7 +61,7 @@ def login():
             session.permanent = True
             return redirect(url_for('index'))
         else:
-            return 'Login failed. Invalid email or password.'
+            flash('Login failed. Invalid email or password.', 'error')
     
     return render_template('login.html')
 
@@ -102,6 +110,10 @@ def authorize_google():
         userinfo_endpoint = google_provider_cfg["userinfo_endpoint"]
         user_info = requests.get(userinfo_endpoint, headers={'Authorization': f'Bearer {tokens["access_token"]}'}).json()
 
+        if not is_allowed_user(user_info["email"]):
+            flash('You are not allowed to access this application. Please contact the admin.', 'error')
+            return redirect(url_for('login'))
+
         user_doc = mongo.db.users.find_one_and_update(
             {"email": user_info["email"]},
             {"$set": {
@@ -120,6 +132,7 @@ def authorize_google():
         return redirect(url_for("index"))
     except Exception as e:
         print(f"Error during Google authorization: {str(e)}")
+        flash('An error occurred during login. Please try again.', 'error')
         return redirect(url_for('login'))
 
 @app.route('/get_content/<page>')
