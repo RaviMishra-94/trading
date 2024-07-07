@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prateek Legs</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100">
+    <div id="app" class="flex h-screen">
+        <!-- Left-hand menu pane -->
+        <nav class="w-64 bg-blue-800 text-white flex flex-col">
+            <div class="p-4">
+                <h1 class="text-2xl font-bold">Prateek Legs</h1>
+            </div>
+            <ul class="mt-6 flex-grow">
+                <li class="mb-2">
+                    <a href="#" class="block px-4 py-2 hover:bg-blue-700 transition-colors duration-200" data-page="home">Home</a>
+                </li>
+                <li class="mb-2">
+                    <a href="#" class="block px-4 py-2 hover:bg-blue-700 transition-colors duration-200" data-page="controller">Controller</a>
+                </li>
+            </ul>
+            <!-- Logout button -->
+            <div class="p-4">
+                <a href="/logout" class="block w-full text-center bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded transition-colors duration-200">
+                    Logout
+                </a>
+            </div>
+        </nav>
+
+        <!-- Main content area -->
+        <main class="flex-1 overflow-y-auto">
+            <div id="content" class="container mx-auto px-6 py-8">
+                <!-- Content will be loaded here -->
+            </div>
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
