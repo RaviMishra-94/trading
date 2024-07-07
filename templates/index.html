@@ -9,7 +9,7 @@
 <body class="bg-gray-100">
     <div id="app" class="flex h-screen">
         <!-- Left-hand menu pane -->
-        <nav class="w-64 bg-blue-800 text-white flex flex-col">
+        <nav class="w-64 text-white flex flex-col" style="background-color: #2b8bda;">
             <div class="p-4">
                 <h1 class="text-2xl font-bold">Prateek Legs</h1>
             </div>
@@ -21,14 +21,16 @@
                     <a href="#" class="block px-4 py-2 hover:bg-blue-700 transition-colors duration-200" data-page="controller">Controller</a>
                 </li>
             </ul>
-            <!-- Logout button -->
-            <div class="p-4">
-                <a href="/logout" class="block w-full text-center bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded transition-colors duration-200">
+            <!-- User Initials and Logout button -->
+            <div class="p-4 flex items-center justify-between">
+                <div class="w-10 h-10 rounded-full bg-white text-blue-800 flex items-center justify-center font-bold text-lg">
+                    {{ current_user.name[:1] }}
+                </div>
+                <a href="/logout" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 text-center rounded transition-colors duration-200 text-lg mr-4 w-36">
                     Logout
                 </a>
             </div>
         </nav>
-
         <!-- Main content area -->
         <main class="flex-1 overflow-y-auto">
             <div id="content" class="container mx-auto px-6 py-8">
@@ -36,7 +38,6 @@
             </div>
         </main>
     </div>
-
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

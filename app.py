@@ -1,11 +1,18 @@
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
+from flask_pymongo import PyMongo
+from bson.objectid import ObjectId
 import os
 import requests
 from urllib.parse import urlencode
+from datetime import timedelta
 
 app = Flask(__name__)
 app.secret_key = os.urandom(24)
+app.config["MONGO_URI"] = "mongodb://localhost:27017/prateek_legs"
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=24)
+
+mongo = PyMongo(app)
 
 # Configuration for Google OAuth
 GOOGLE_CLIENT_ID = '969586382373-uu92plprqnetpsr4k668u6lbmmtnu59k.apps.googleusercontent.com'
@@ -16,24 +23,22 @@ GOOGLE_DISCOVERY_URL = "https://accounts.google.com/.well-known/openid-configura
 login_manager = LoginManager(app)
 login_manager.login_view = 'login'
 
-# Mock database of users (replace with your actual database logic)
 class User(UserMixin):
-    def __init__(self, id, name, email):
-        self.id = id
-        self.name = name
-        self.email = email
-
-users = {}
+    def __init__(self, user_doc):
+        self.id = str(user_doc['_id'])
+        self.name = user_doc['name']
+        self.email = user_doc['email']
 
 @login_manager.user_loader
 def load_user(user_id):
-    return users.get(user_id)
+    user_doc = mongo.db.users.find_one({"_id": ObjectId(user_id)})
+    return User(user_doc) if user_doc else None
 
 # Routes
 @app.route('/')
 @login_required
 def index():
-    return render_template('index.html')
+    return render_template('index.html', current_user=current_user)
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
@@ -41,10 +46,11 @@ def login():
         email = request.form['email']
         password = request.form['password']
         
-        # Simulate login logic (replace with actual authentication)
-        if email in users and users[email].email == email:
-            user = users[email]
+        user_doc = mongo.db.users.find_one({"email": email})
+        if user_doc and user_doc['password'] == password:  # In production, use proper password hashing
+            user = User(user_doc)
             login_user(user)
+            session.permanent = True
             return redirect(url_for('index'))
         else:
             return 'Login failed. Invalid email or password.'
@@ -59,12 +65,9 @@ def logout():
 
 @app.route('/login/google')
 def login_google():
-    # Find out what URL to hit for Google login
     google_provider_cfg = requests.get(GOOGLE_DISCOVERY_URL).json()
     authorization_endpoint = google_provider_cfg["authorization_endpoint"]
 
-    # Use library to construct the request for Google login and provide
-    # scopes that let you retrieve user's profile from Google
     request_uri = authorization_endpoint + "?" + urlencode({
         "client_id": GOOGLE_CLIENT_ID,
         "response_type": "code",
@@ -81,7 +84,6 @@ def authorize_google():
         google_provider_cfg = requests.get(GOOGLE_DISCOVERY_URL).json()
         token_endpoint = google_provider_cfg["token_endpoint"]
 
-        # Prepare and send a request to get tokens
         token_url, headers, body = prepare_token_request(
             token_endpoint,
             authorization_response=request.url,
@@ -95,22 +97,26 @@ def authorize_google():
             auth=(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET),
         )
 
-        # Parse the tokens
         tokens = token_response.json()
         
-        # Now that you have tokens, let's fetch the user's profile
         userinfo_endpoint = google_provider_cfg["userinfo_endpoint"]
         user_info = requests.get(userinfo_endpoint, headers={'Authorization': f'Bearer {tokens["access_token"]}'}).json()
 
-        # Create a user in your db with the information provided by Google
-        user_id = user_info["sub"]
-        user = User(user_id, user_info["name"], user_info["email"])
-        users[user_id] = user
+        user_doc = mongo.db.users.find_one_and_update(
+            {"email": user_info["email"]},
+            {"$set": {
+                "name": user_info["name"],
+                "email": user_info["email"],
+                "google_id": user_info["sub"]
+            }},
+            upsert=True,
+            return_document=True
+        )
 
-        # Begin user session by logging the user in
+        user = User(user_doc)
         login_user(user)
+        session.permanent = True
 
-        # Send user back to homepage
         return redirect(url_for("index"))
     except Exception as e:
         print(f"Error during Google authorization: {str(e)}")
@@ -138,10 +144,7 @@ def send_static(path):
 
 def prepare_token_request(url, code=None, **kwargs):
     from urllib.parse import urlparse, urlencode
-    from base64 import b64encode
-    import secrets
-
-    # Prepare the token request
+    
     client_id = GOOGLE_CLIENT_ID
     client_secret = GOOGLE_CLIENT_SECRET
     redirect_uri = kwargs.get('redirect_url', '')
