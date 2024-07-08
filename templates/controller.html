@@ -1,98 +1,109 @@
-<div class="bg-white shadow-md rounded-lg p-6">
-    <h2 class="text-2xl font-bold mb-6 text-blue-800">Trading Controller</h2>
-    <form id="controllerForm" class="space-y-4">
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2" for="entryTime">Entry Time</label>
-            <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="entryTime" type="datetime-local" step="1">
-        </div>
-        <div class="mb-4 relative">
-            <label class="block text-gray-700 text-sm font-bold mb-2" for="instrument">Instrument</label>
-            <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="instrument" type="text" autocomplete="off">
-            <ul id="instrumentOptions" class="hidden absolute z-10 w-full bg-white border border-gray-300 mt-1 rounded-md shadow-lg max-h-60 overflow-auto"></ul>
-        </div>
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2" for="orderType">Order Type</label>
-            <select class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="orderType">
-                <option value="">Select an option</option>
-                <option value="Limit">Limit</option>
-                <option value="Market">Market</option>
-            </select>
-        </div>
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2" for="orderType2">Order Type 2</label>
-            <select class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="orderType2">
-                <option value="">Select an option</option>
-                <option value="MIS">MIS</option>
-                <option value="NORMAL">NORMAL</option>
-            </select>
-        </div>
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2" for="lots">Lots</label>
-            <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="lots" type="number" min="1" step="1">
-        </div>
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2" for="adjustment">Adjustment When Premium Becomes</label>
-            <select class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="adjustment">
-                <option value="">Select an option</option>
-                <option value="1x">1x</option>
-                <option value="1.5x">1.5x</option>
-                <option value="2x">2x</option>
-                <option value="3x">3x</option>
-            </select>
-        </div>
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2" for="adjustmentCycle">Adjustments Cycle Type</label>
-            <select class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="adjustmentCycle">
-                <option value="">Select an option</option>
-                <option value="Cycle 1">Cycle 1</option>
-                <option value="Cycle 2">Cycle 2</option>
-                <option value="Cycle 3">Cycle 3</option>
-                <option value="Direct Cycle 2">Direct Cycle 2</option>
-                <option value="Direct Cycle 3">Direct Cycle 3</option>
-            </select>
-        </div>
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2">Max Loss</label>
-            <div class="flex mb-2">
-                <button type="button" class="px-4 py-2 bg-blue-500 text-white" id="maxLossPercentage">Percentage</button>
-                <button type="button" class="px-4 py-2 bg-gray-200" id="maxLossMTM">MTM</button>
+<div class="card shadow">
+    <div class="card-body">
+        <h2 class="card-title h4 mb-4 text-primary">Trading Controller</h2>
+        <form id="controllerForm">
+            <div class="mb-3">
+                <label class="form-label" for="entryTime">Entry Time</label>
+                <input class="form-control" id="entryTime" type="datetime-local" step="1">
             </div>
-            <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="maxLoss" type="text" placeholder="Enter percentage">
-        </div>
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2">Target for the day</label>
-            <div class="flex mb-2">
-                <button type="button" class="px-4 py-2 bg-blue-500 text-white" id="targetPercentage">Percentage</button>
-                <button type="button" class="px-4 py-2 bg-gray-200" id="targetMTM">MTM</button>
+            <div class="mb-3 position-relative">
+                <label class="form-label" for="instrument">Instrument</label>
+                <input class="form-control" id="instrument" type="text" autocomplete="off">
+                <ul id="instrumentOptions" class="list-group position-absolute w-100 d-none" style="z-index: 1000; max-height: 200px; overflow-y: auto;"></ul>
             </div>
-            <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="target" type="text" placeholder="Enter percentage">
-        </div>
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2" for="exitTime">Exit Time</label>
-            <input class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" id="exitTime" type="datetime-local" step="1">
-        </div>
-        <div class="flex items-center justify-end">
-            <button 
-                class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline transition-colors duration-200"
-                type="submit"
-            >
-                Submit
-            </button>
-        </div>
-    </form>
+            <div class="mb-3">
+                <label class="form-label" for="orderType">Order Type</label>
+                <select class="form-select" id="orderType">
+                    <option value="">Select an option</option>
+                    <option value="Limit">Limit</option>
+                    <option value="Market">Market</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="orderType2">Order Type 2</label>
+                <select class="form-select" id="orderType2">
+                    <option value="">Select an option</option>
+                    <option value="MIS">MIS</option>
+                    <option value="NORMAL">NORMAL</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="lots">Lots</label>
+                <input class="form-control" id="lots" type="number" min="1" step="1">
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="adjustment">Adjustment When Premium Becomes</label>
+                <select class="form-select" id="adjustment">
+                    <option value="">Select an option</option>
+                    <option value="1x">1x</option>
+                    <option value="1.5x">1.5x</option>
+                    <option value="2x">2x</option>
+                    <option value="3x">3x</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="adjustmentCycle">Adjustments Cycle Type</label>
+                <select class="form-select" id="adjustmentCycle">
+                    <option value="">Select an option</option>
+                    <option value="Cycle 1">Cycle 1</option>
+                    <option value="Cycle 2">Cycle 2</option>
+                    <option value="Cycle 3">Cycle 3</option>
+                    <option value="Direct Cycle 2">Direct Cycle 2</option>
+                    <option value="Direct Cycle 3">Direct Cycle 3</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Max Loss</label>
+                <div class="btn-group mb-2" role="group">
+                    <input type="radio" class="btn-check" name="maxLossType" id="maxLossPercentage" autocomplete="off" checked>
+                    <label class="btn btn-outline-primary" for="maxLossPercentage">Percentage</label>
+                    <input type="radio" class="btn-check" name="maxLossType" id="maxLossMTM" autocomplete="off">
+                    <label class="btn btn-outline-primary" for="maxLossMTM">MTM</label>
+                </div>
+                <input class="form-control" id="maxLoss" type="text" placeholder="Enter percentage">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Target for the day</label>
+                <div class="btn-group mb-2" role="group">
+                    <input type="radio" class="btn-check" name="targetType" id="targetPercentage" autocomplete="off" checked>
+                    <label class="btn btn-outline-primary" for="targetPercentage">Percentage</label>
+                    <input type="radio" class="btn-check" name="targetType" id="targetMTM" autocomplete="off">
+                    <label class="btn btn-outline-primary" for="targetMTM">MTM</label>
+                </div>
+                <input class="form-control" id="target" type="text" placeholder="Enter percentage">
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="exitTime">Exit Time</label>
+                <input class="form-control" id="exitTime" type="datetime-local" step="1">
+            </div>
+            <div class="text-end">
+                <button type="submit" class="btn btn-primary">Submit</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 <style>
     #instrumentOptions {
-        width: calc(100% - 1.5rem);
-        max-width: 100%;
-        left: 0.75rem;
+        top: 100%;
+        left: 0;
+        right: 0;
     }
-    #instrumentOptions li {
-        padding: 0.5rem;
+    #instrumentOptions .list-group-item {
         cursor: pointer;
     }
-    #instrumentOptions li:hover {
-        background-color: #f3f4f6;
+    #instrumentOptions .list-group-item:hover {
+        background-color: #f8f9fa;
     }
 </style>
+
+<script>
+    // JavaScript to handle the radio button functionality for Max Loss and Target
+    document.querySelectorAll('[name="maxLossType"], [name="targetType"]').forEach(radio => {
+        radio.addEventListener('change', function() {
+            const inputId = this.id.replace('Percentage', '').replace('MTM', '');
+            const inputElement = document.getElementById(inputId);
+            inputElement.placeholder = this.id.includes('Percentage') ? 'Enter percentage' : 'Enter MTM value';
+        });
+    });
+</script>

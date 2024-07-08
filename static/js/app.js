@@ -7,6 +7,7 @@ async function loadContent(page) {
     const response = await fetch(`/get_content/${page}`);
     const content = await response.text();
     document.getElementById('content').innerHTML = content;
+    initializePageFunctionality();
 }
 
 // Check authentication status
@@ -19,13 +20,117 @@ async function checkAuth() {
             user = data.user;
             loadContent('home');
         } else {
-            // Redirect to login page if not authenticated
             window.location.href = '/login';
         }
     } catch (error) {
         console.error('Error:', error);
-        // Redirect to login page if there's an error
         window.location.href = '/login';
+    }
+}
+
+// Initialize page-specific functionality
+function initializePageFunctionality() {
+    initializeInstrumentSearch();
+    initializeMaxLossTargetTabs();
+    initializeFormSubmission();
+}
+
+// Initialize instrument search
+function initializeInstrumentSearch() {
+    const instrumentInput = document.getElementById('instrument');
+    if (!instrumentInput) return;
+
+    let debounceTimer;
+    instrumentInput.addEventListener('input', async (e) => {
+        const optionsList = document.getElementById('instrumentOptions');
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(async () => {
+            const input = e.target.value;
+            if (input.length >= 3) {
+                try {
+                    const response = await fetch('https://ccxt.alphaquark-case.com/symbol', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ symbols: [input] }),
+                    });
+                    const data = await response.json();
+                    if (data.status === 0 && data.match) {
+                        optionsList.innerHTML = '';
+                        data.match.forEach(option => {
+                            const li = document.createElement('li');
+                            li.textContent = option;
+                            li.className = 'list-group-item';
+                            li.addEventListener('click', () => {
+                                e.target.value = option;
+                                optionsList.classList.add('d-none');
+                            });
+                            optionsList.appendChild(li);
+                        });
+                        optionsList.classList.remove('d-none');
+                    } else {
+                        optionsList.classList.add('d-none');
+                    }
+                } catch (error) {
+                    console.error('Error fetching instruments:', error);
+                    optionsList.classList.add('d-none');
+                }
+            } else {
+                optionsList.classList.add('d-none');
+            }
+        }, 300);
+    });
+
+    // Close dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+        if (e.target.id !== 'instrument') {
+            const optionsList = document.getElementById('instrumentOptions');
+            if (optionsList) {
+                optionsList.classList.add('d-none');
+            }
+        }
+    });
+}
+
+// Initialize max loss and target tabs
+function initializeMaxLossTargetTabs() {
+    const maxLossPercentage = document.getElementById('maxLossPercentage');
+    const maxLossMTM = document.getElementById('maxLossMTM');
+    const targetPercentage = document.getElementById('targetPercentage');
+    const targetMTM = document.getElementById('targetMTM');
+    const maxLossInput = document.getElementById('maxLoss');
+    const targetInput = document.getElementById('target');
+
+    if (maxLossPercentage && maxLossMTM && maxLossInput) {
+        [maxLossPercentage, maxLossMTM].forEach(el => {
+            el.addEventListener('change', () => {
+                maxLossInput.placeholder = maxLossPercentage.checked ? 'Enter percentage' : 'Enter MTM value';
+            });
+        });
+    }
+
+    if (targetPercentage && targetMTM && targetInput) {
+        [targetPercentage, targetMTM].forEach(el => {
+            el.addEventListener('change', () => {
+                targetInput.placeholder = targetPercentage.checked ? 'Enter percentage' : 'Enter MTM value';
+            });
+        });
+    }
+}
+
+// Initialize form submission
+function initializeFormSubmission() {
+    const form = document.getElementById('controllerForm');
+    if (form) {
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData.entries());
+            console.log('Form data:', data);
+            // Here you would typically send the data to your server
+            // await fetch('/submit-form', { method: 'POST', body: JSON.stringify(data) });
+        });
     }
 }
 
@@ -47,85 +152,6 @@ document.addEventListener('click', async (e) => {
         } catch (error) {
             console.error('Error during logout:', error);
         }
-    }
-});
-
-// Controller form submission
-document.addEventListener('submit', async (e) => {
-    if (e.target.id === 'controllerForm') {
-        e.preventDefault();
-        const formData = new FormData(e.target);
-        const data = Object.fromEntries(formData.entries());
-        // Implement form submission logic here
-        console.log('Form data:', data);
-    }
-});
-
-// Instrument search
-let debounceTimer;
-document.addEventListener('input', async (e) => {
-    if (e.target.id === 'instrument') {
-        const optionsList = document.getElementById('instrumentOptions');
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(async () => {
-            const input = e.target.value;
-            if (input.length >= 3) {
-                try {
-                    const response = await fetch('https://ccxt.alphaquark-case.com/symbol', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify({ symbols: [input] }),
-                    });
-                    const data = await response.json();
-                    if (data.status === 0 && data.match) {
-                        optionsList.innerHTML = '';
-                        data.match.forEach(option => {
-                            const li = document.createElement('li');
-                            li.textContent = option;
-                            li.addEventListener('click', () => {
-                                e.target.value = option;
-                                optionsList.classList.add('hidden');
-                            });
-                            optionsList.appendChild(li);
-                        });
-                        optionsList.classList.remove('hidden');
-                    } else {
-                        optionsList.classList.add('hidden');
-                    }
-                } catch (error) {
-                    console.error('Error fetching instruments:', error);
-                    optionsList.classList.add('hidden');
-                }
-            } else {
-                optionsList.classList.add('hidden');
-            }
-        }, 300);
-    }
-});
-
-// Close dropdown when clicking outside
-document.addEventListener('click', (e) => {
-    if (e.target.id !== 'instrument') {
-        document.getElementById('instrumentOptions').classList.add('hidden');
-    }
-});
-
-// Handle max loss and target tabs
-document.addEventListener('click', (e) => {
-    if (e.target.id === 'maxLossPercentage' || e.target.id === 'maxLossMTM') {
-        document.getElementById('maxLossPercentage').classList.toggle('bg-blue-500');
-        document.getElementById('maxLossPercentage').classList.toggle('text-white');
-        document.getElementById('maxLossMTM').classList.toggle('bg-blue-500');
-        document.getElementById('maxLossMTM').classList.toggle('text-white');
-        document.getElementById('maxLoss').placeholder = e.target.id === 'maxLossPercentage' ? 'Enter percentage' : 'Enter MTM value';
-    } else if (e.target.id === 'targetPercentage' || e.target.id === 'targetMTM') {
-        document.getElementById('targetPercentage').classList.toggle('bg-blue-500');
-        document.getElementById('targetPercentage').classList.toggle('text-white');
-        document.getElementById('targetMTM').classList.toggle('bg-blue-500');
-        document.getElementById('targetMTM').classList.toggle('text-white');
-        document.getElementById('target').placeholder = e.target.id === 'targetPercentage' ? 'Enter percentage' : 'Enter MTM value';
     }
 });
 

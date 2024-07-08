@@ -1,6 +1,92 @@
-<div class="bg-white shadow-md rounded-lg p-6">
-    <h1 class="text-3xl font-bold mb-4 text-blue-800">Welcome to Prateek Legs!</h1>
-    <p class="text-gray-600">
-        Manage your trading strategies and optimize your performance with our advanced tools.
-    </p>
-</div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prateek Legs - Home</title>
+    <link href="{{ url_for('static', filename='css/bootstrap.min.css') }}" rel="stylesheet">
+    <style>
+        .position-row {
+            background-color: #f8f9fa;
+        }
+        .leg-row {
+            background-color: #ffffff;
+        }
+        .table th {
+            background-color: #e9ecef;
+        }
+        .btn-close-position {
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div class="container mt-5">
+        <div class="bg-white shadow-lg rounded-lg p-5">
+            <h1 class="display-4 text-primary mb-4">Welcome to Prateek Legs!</h1>
+            <p class="lead text-muted mb-5">
+                Manage your trading strategies and optimize your performance with our advanced tools.
+            </p>
+            
+            <div class="mt-5">
+                <button id="killAllPositions" class="btn btn-danger btn-lg mb-4">Kill all positions</button>
+                
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover">
+                        <thead class="thead-light">
+                            <tr>
+                                <th class="text-center">Sl.No.</th>
+                                <th>Leg</th>
+                                <th>Position</th>
+                                <th class="text-center">QTY</th>
+                                <th class="text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="position-row">
+                                <td class="text-center align-middle" rowspan="3">1</td>
+                                <td>Leg 1</td>
+                                <td>BN 50000CE</td>
+                                <td class="text-center">2</td>
+                                <td class="text-center"><button class="btn btn-warning btn-sm">Close leg</button></td>
+                            </tr>
+                            <tr class="leg-row">
+                                <td>Leg 2</td>
+                                <td>BN 49000PE</td>
+                                <td class="text-center">-2</td>
+                                <td class="text-center"><button class="btn btn-warning btn-sm">Close leg</button></td>
+                            </tr>
+                            <tr class="position-row">
+                                <td colspan="4" class="text-center">
+                                    <button class="btn btn-danger btn-sm btn-close-position">Close position</button>
+                                </td>
+                            </tr>
+                            <!-- Add more positions as needed -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/bootstrap.bundle.min.js') }}"></script>
+    <script>
+        document.getElementById('killAllPositions').addEventListener('click', function() {
+            if (confirm('Are you sure you want to close all positions?')) {
+                // Add logic to kill all positions
+                console.log('Closing all positions');
+            }
+        });
+
+        // Add event listeners for individual leg and position closures
+        document.querySelectorAll('.btn-warning, .btn-danger').forEach(function(button) {
+            button.addEventListener('click', function() {
+                if (confirm('Are you sure you want to close this ' + (this.classList.contains('btn-warning') ? 'leg' : 'position') + '?')) {
+                    // Add logic to close the leg or position
+                    console.log('Closing ' + (this.classList.contains('btn-warning') ? 'leg' : 'position'));
+                }
+            });
+        });
+    </script>
+</body>
+</html>

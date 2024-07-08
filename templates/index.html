@@ -4,40 +4,67 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Prateek Legs</title>
-    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/bootstrap.min.css') }}" rel="stylesheet">
+    <style>
+        body, html {
+            height: 100%;
+        }
+        .sidebar {
+            background-color: #2b8bda;
+            width: 250px;
+        }
+        .sidebar a:hover {
+            background-color: #2176bd;
+        }
+        .user-initial {
+            width: 40px;
+            height: 40px;
+            background-color: white;
+            color: #2b8bda;
+        }
+        .logout-btn {
+            background-color: #dc3545;
+            border-color: #dc3545;
+        }
+        .logout-btn:hover {
+            background-color: #c82333;
+            border-color: #bd2130;
+        }
+    </style>
 </head>
-<body class="bg-gray-100">
-    <div id="app" class="flex h-screen">
+<body>
+    <div class="d-flex h-100">
         <!-- Left-hand menu pane -->
-        <nav class="w-64 text-white flex flex-col" style="background-color: #2b8bda;">
-            <div class="p-4">
-                <h1 class="text-2xl font-bold">Prateek Legs</h1>
+        <nav class="sidebar d-flex flex-column text-white">
+            <div class="p-3">
+                <h1 class="h4 font-weight-bold">Prateek Legs</h1>
             </div>
-            <ul class="mt-6 flex-grow">
-                <li class="mb-2">
-                    <a href="#" class="block px-4 py-2 hover:bg-blue-700 transition-colors duration-200" data-page="home">Home</a>
+            <ul class="nav flex-column mt-4 flex-grow-1">
+                <li class="nav-item">
+                    <a href="#" class="nav-link text-white px-4 py-2" data-page="home">Home</a>
                 </li>
-                <li class="mb-2">
-                    <a href="#" class="block px-4 py-2 hover:bg-blue-700 transition-colors duration-200" data-page="controller">Controller</a>
+                <li class="nav-item">
+                    <a href="#" class="nav-link text-white px-4 py-2" data-page="controller">Controller</a>
                 </li>
             </ul>
             <!-- User Initials and Logout button -->
-            <div class="p-4 flex items-center justify-between">
-                <div class="w-10 h-10 rounded-full bg-white text-blue-800 flex items-center justify-center font-bold text-lg">
+            <div class="p-3 d-flex align-items-center justify-content-between">
+                <div class="user-initial rounded-circle d-flex align-items-center justify-content-center font-weight-bold">
                     {{ current_user.name[:1] }}
                 </div>
-                <a href="/logout" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 text-center rounded transition-colors duration-200 text-lg mr-4 w-36">
+                <a href="/logout" class="btn logout-btn text-white font-weight-bold py-2 px-3">
                     Logout
                 </a>
             </div>
         </nav>
         <!-- Main content area -->
-        <main class="flex-1 overflow-y-auto">
-            <div id="content" class="container mx-auto px-6 py-8">
+        <main class="flex-grow-1 overflow-auto">
+            <div id="content" class="container-fluid px-4 py-5">
                 <!-- Content will be loaded here -->
             </div>
         </main>
     </div>
+    <script src="{{ url_for('static', filename='js/bootstrap.bundle.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>
