@@ -2,10 +2,11 @@ from flask import Flask, render_template, request, redirect, url_for, session, j
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_pymongo import PyMongo
 from bson.objectid import ObjectId
-import os
-import requests
+import os, requests
 from urllib.parse import urlencode
 from datetime import timedelta
+from core.decorators import extract_keys
+from core.xts.xts import XTS, Order
 
 app = Flask(__name__)
 app.secret_key = os.urandom(24)
@@ -173,6 +174,145 @@ def prepare_token_request(url, code=None, **kwargs):
     headers = {'Content-Type': 'application/x-www-form-urlencoded'}
     body = urlencode(params)
     return url, headers, body
+
+################# Jainam ####################
+
+@app.route('/jainam/login', methods=['POST'])
+@extract_keys('apiKey', 'secretKey')
+def login_jainam(request_data):
+    try:
+        jainam_instance = XTS(api_key=request_data['apiKey'], secret_key=request_data['secretKey'])
+        result = jainam_instance.login()
+        return jsonify(result)          
+    except Exception as error:
+        return jsonify({'error@route': str(error), "status": 1}), 500
+
+
+@app.route('/jainam/customer-details', methods=['POST'])
+@extract_keys('apiKey', 'secretKey', 'accessToken', 'userId')
+def get_customer_details(request_data):
+    try:
+        jainam_instance = XTS(api_key=request_data['apiKey'], secret_key=request_data['secretKey'], access_token=request_data['accessToken'])
+        result = jainam_instance.getCustomerDetails(userID=request_data['userId'])
+        return jsonify(result)
+    except Exception as error:
+        return jsonify({'error@route': str(error), "status": 1}), 500
+
+
+@app.route('/jainam/funds', methods=['POST'])
+@extract_keys('apiKey', 'secretKey', 'accessToken', 'userId')
+def get_funds(request_data):
+    try:
+        jainam_instance = XTS(api_key=request_data['apiKey'], secret_key=request_data['secretKey'], access_token=request_data['accessToken'])
+        result = jainam_instance.getFunds(userID = request_data['userId']) ## actual user id
+        return jsonify(result)
+    except Exception as error:
+        return jsonify({'error@route': str(error), "status": 1}), 500
+
+
+@app.route('/jainam/order-book', methods=['POST'])
+@extract_keys('apiKey', 'secretKey', 'accessToken')
+def get_order_book(request_data):
+    try:
+        jainam_instance = XTS(api_key=request_data['apiKey'], secret_key=request_data['secretKey'], access_token=request_data['accessToken'])
+        result = jainam_instance.getOrderBook(userID = "*****")
+        result = result.to_dict()
+        return jsonify(result)
+    except Exception as error:
+        return jsonify({'error@route': str(error), "status": 1}), 500
+
+
+@app.route('/jainam/trade-book', methods=['POST'])
+@extract_keys('apiKey', 'secretKey', 'accessToken')
+def get_trade_book(request_data):
+    try:
+        jainam_instance = XTS(api_key=request_data['apiKey'], secret_key=request_data['secretKey'], access_token=request_data['accessToken'])
+        result = jainam_instance.getTradeBook(userID = "*****")
+        result = result.to_dict()
+        return jsonify(result)
+    except Exception as error:
+        return jsonify({'error@route': str(error), "status": 1}), 500
+
+
+@app.route('/jainam/single-order-status', methods=['POST'])
+@extract_keys('apiKey', 'secretKey', 'uniqueOrderId', 'accessToken')
+def get_single_order_status(request_data):
+    try:
+        jainam_instance = XTS(api_key=request_data['apiKey'], secret_key=request_data['secretKey'], access_token=request_data['accessToken'])
+        orderID = request_data['uniqueOrderId']
+        result = jainam_instance.getOrderStatus(orderID)
+        result = result.to_dict()
+        return jsonify(result)
+    except Exception as error:
+        return jsonify({'error@route': str(error), "status": 1}), 500
+
+
+@app.route('/jainam/holdings', methods=['POST'])
+@extract_keys('apiKey', 'secretKey', 'accessToken') # don't use as of now no mapping
+def get_holdings(request_data):
+    try:
+        jainam_instance = XTS(api_key=request_data['apiKey'], secret_key=request_data['secretKey'], access_token=request_data['accessToken'])
+        result = jainam_instance.getHolding(userID = "*****")
+        if result is None:
+            return jsonify({'error@route': 'No holdings found', "status": 1}), 500
+        result = result.to_dict()
+        return jsonify(result)
+    except Exception as error:
+        return jsonify({'error@route': str(error), "status": 1}), 500
+
+
+@app.route('/jainam/position', methods=['POST'])  
+@extract_keys('apiKey', 'secretKey', 'accessToken')
+def get_position(request_data):
+    try:
+        jainam_instance = XTS(api_key=request_data['apiKey'], secret_key=request_data['secretKey'], access_token=request_data['accessToken'])
+        result = jainam_instance.getPosition()
+        result = result.to_dict()
+        return jsonify(result)
+    except Exception as error:
+        return jsonify({'error@route': str(error), "status": 1}), 500
+
+
+@app.route('/jainam/order-place', methods=['POST'])
+@extract_keys('apiKey', 'secretKey','order', 'accessToken')
+def place_order(request_data):
+    try:
+        order_data = request_data['order']
+        order = Order(**order_data)
+        jainam_instance = XTS(api_key=request_data['apiKey'], secret_key=request_data['secretKey'], access_token=request_data['accessToken'])
+        result = jainam_instance.placeOrder(order = order, clientID = "*****")
+        result = result.to_dict()
+        return jsonify(result)
+    except Exception as error:
+        return jsonify({'error@route': str(error), "status": 1}), 500
+
+
+@app.route('/jainam/order-modify', methods=['POST'])
+@extract_keys('apiKey', 'secretKey', 'order', 'uniqueOrderId', 'accessToken')
+def modify_order(request_data):
+    try:
+        orderID = request_data['uniqueOrderId']
+        order_data = request_data['order']
+        order = Order(**order_data) # translate orderunique identifier to unique order id
+        jainam_instance = XTS(api_key=request_data['apiKey'], secret_key=request_data['secretKey'], access_token=request_data['accessToken'])
+        result = jainam_instance.modifyOrder(order=order, orderID=orderID, clientID = "*****")
+        result = result.to_dict()
+        return jsonify(result)
+    except Exception as error:
+        return jsonify({'error@route': str(error), "status": 1}), 500
+    
+
+@app.route('/jainam/order-cancel', methods=['POST'])
+@extract_keys('apiKey', 'secretKey', 'accessToken')
+def cancel_order(request_data):
+    try:
+        orderID = request_data['orderID']
+        orderUniqueIdentifier = request_data['orderUniqueIdentifier']
+        jainam_instance = XTS(api_key=request_data['apiKey'], secret_key=request_data['secretKey'], access_token=request_data['accessToken'])
+        result = jainam_instance.cancelOrder(orderID=orderID, orderUniqueIdentifier=orderUniqueIdentifier, clientID = "*****")
+        return jsonify(result)
+    except Exception as error:
+        return jsonify({'error@route': str(error), "status": 1}), 500
 
 if __name__ == '__main__':
     app.run(debug=True)

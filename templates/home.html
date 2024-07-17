@@ -16,7 +16,22 @@
             background-color: #e9ecef;
         }
         .btn-close-position {
-            width: 100%;
+            margin-left: 5px;
+        }
+        .border-right {
+            border-right: 1px solid #dee2e6;
+        }
+        .action-buttons {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .actions-column {
+            width: 350px; 
+        }
+        .btn {
+            flex: 1;
+            margin: 0 2px;
         }
     </style>
 </head>
@@ -36,28 +51,23 @@
                         <thead class="thead-light">
                             <tr>
                                 <th class="text-center">Sl.No.</th>
-                                <th>Leg</th>
-                                <th>Position</th>
-                                <th class="text-center">QTY</th>
-                                <th class="text-center">Actions</th>
+                                <th>Leg1 Position</th>
+                                <th>Leg2 Position</th>
+                                <th>Leg1 QTY</th>
+                                <th>Leg2 QTY</th>
+                                <th class="text-center actions-column">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr class="position-row">
-                                <td class="text-center align-middle" rowspan="3">1</td>
-                                <td>Leg 1</td>
-                                <td>BN 50000CE</td>
-                                <td class="text-center">2</td>
-                                <td class="text-center"><button class="btn btn-warning btn-sm">Close leg</button></td>
-                            </tr>
-                            <tr class="leg-row">
-                                <td>Leg 2</td>
-                                <td>BN 49000PE</td>
-                                <td class="text-center">-2</td>
-                                <td class="text-center"><button class="btn btn-warning btn-sm">Close leg</button></td>
-                            </tr>
-                            <tr class="position-row">
-                                <td colspan="4" class="text-center">
+                                <td class="text-center align-middle">1</td>
+                                <td class="border-right">BN 50000CE</td>
+                                <td class="border-right">BN 49000PE</td>
+                                <td class="border-right text-center">2</td>
+                                <td class="border-right text-center">-2</td>
+                                <td class="text-center action-buttons">
+                                    <button class="btn btn-warning btn-sm">Close leg 1</button>
+                                    <button class="btn btn-warning btn-sm">Close leg 2</button>
                                     <button class="btn btn-danger btn-sm btn-close-position">Close position</button>
                                 </td>
                             </tr>
@@ -73,16 +83,14 @@
     <script>
         document.getElementById('killAllPositions').addEventListener('click', function() {
             if (confirm('Are you sure you want to close all positions?')) {
-                // Add logic to kill all positions
+                // logic
                 console.log('Closing all positions');
             }
         });
-
-        // Add event listeners for individual leg and position closures
         document.querySelectorAll('.btn-warning, .btn-danger').forEach(function(button) {
             button.addEventListener('click', function() {
                 if (confirm('Are you sure you want to close this ' + (this.classList.contains('btn-warning') ? 'leg' : 'position') + '?')) {
-                    // Add logic to close the leg or position
+                    // logic 
                     console.log('Closing ' + (this.classList.contains('btn-warning') ? 'leg' : 'position'));
                 }
             });
