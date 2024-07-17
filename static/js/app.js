@@ -127,12 +127,48 @@ function initializeFormSubmission() {
             e.preventDefault();
             const formData = new FormData(e.target);
             const data = Object.fromEntries(formData.entries());
-            console.log('Form data:', data);
-            // Here you would typically send the data to your server
-            // await fetch('/submit-form', { method: 'POST', body: JSON.stringify(data) });
+
+            // Handle radio buttons for max loss and target type
+            data.maxLossType = document.querySelector('[name="maxLossType"]:checked').id.replace('maxLoss', '');
+            data.targetType = document.querySelector('[name="targetType"]:checked').id.replace('target', '');
+
+            // Add any missing form data explicitly
+            data.entryTime = document.getElementById('entryTime').value;
+            data.instrument = document.getElementById('instrument').value;
+            data.orderType = document.getElementById('orderType').value;
+            data.orderType2 = document.getElementById('orderType2').value;
+            data.lots = document.getElementById('lots').value;
+            data.adjustment = document.getElementById('adjustment').value;
+            data.adjustmentCycle = document.getElementById('adjustmentCycle').value;
+            data.maxLoss = document.getElementById('maxLoss').value;
+            data.target = document.getElementById('target').value;
+            data.exitTime = document.getElementById('exitTime').value;
+
+            try {
+                const response = await fetch('/jainam/start-strategy', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(data),
+                });
+                const result = await response.json();
+                console.log('Server response:', result);
+
+                // Handle response (e.g., show a success message)
+                if (response.ok) {
+                    alert('Strategy started successfully!');
+                } else {
+                    alert('Failed to start strategy: ' + result.message);
+                }
+            } catch (error) {
+                console.error('Error submitting form:', error);
+                alert('An error occurred. Please try again.');
+            }
         });
     }
 }
+
 
 // Event listener for navigation and logout
 document.addEventListener('click', async (e) => {

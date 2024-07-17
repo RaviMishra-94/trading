@@ -7,6 +7,10 @@ from urllib.parse import urlencode
 from datetime import timedelta
 from core.decorators import extract_keys
 from core.xts.xts import XTS, Order
+from core.strategy import LegsStrategy
+# from core.mock_strategy import LegsStrategy 
+from threading import Thread
+
 
 app = Flask(__name__)
 app.secret_key = os.urandom(24)
@@ -313,6 +317,29 @@ def cancel_order(request_data):
         return jsonify(result)
     except Exception as error:
         return jsonify({'error@route': str(error), "status": 1}), 500
+    
+# @app.route('/jainam/start-strategy', methods=['POST'])
+# def start_strategy():
+#     data = request.json
+#     # strategy = LegsStrategy(data)
+#     # strategy.run_strategy()
+#     print(data)
+#     return jsonify({'status': 'Strategy started successfully'})
+
+def run_strategy_in_thread(data):
+    strategy = LegsStrategy(data)
+    strategy.run_strategy(max_iterations=10)  
+
+@app.route('/jainam/start-strategy', methods=['POST'])
+def start_strategy():
+    data = request.json
+    print(data)
+    thread = Thread(target=run_strategy_in_thread, args=(data,))
+    thread.start()
+    return jsonify({'status': 'Strategy started successfully'})
+
+if __name__ == '__main__':
+    app.run(debug=True)
 
 if __name__ == '__main__':
     app.run(debug=True)

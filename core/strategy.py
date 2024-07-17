@@ -1,26 +1,38 @@
-from datetime import datetime, time
-from .xts.xts import XTS
+from datetime import datetime
+from .mock_input import MockXTS, MockWebSocketClient
+import time
 
 class LegsStrategy:
-    def __init__(self, frontend_inputs, websocket_client):
-        self.xts = XTS()
-        self.websocket_client = websocket_client 
+    def __init__(self, frontend_inputs):
+        self.xts = MockXTS()
+        self.websocket_client = MockWebSocketClient()
         self.load_inputs(frontend_inputs)
         self.current_cycle = 1
         self.legs = {'call': None, 'put': None}
         self.adjustments_count = 0
 
     def load_inputs(self, frontend_inputs):
-        self.entry_time = datetime.strptime(frontend_inputs['entry_time'], '%H:%M:%S').time()
+        entry_time_str = frontend_inputs['entryTime']
+        exit_time_str = frontend_inputs['exitTime']
+
+        if 'T' in entry_time_str:
+            self.entry_time = datetime.fromisoformat(entry_time_str).time()
+            self.exit_time = datetime.fromisoformat(exit_time_str).time()
+        else:
+            self.entry_time = datetime.strptime(entry_time_str, '%H:%M:%S').time()
+            self.exit_time = datetime.strptime(exit_time_str, '%H:%M:%S').time()
+
         self.instrument = frontend_inputs['instrument']
-        self.order_type = frontend_inputs['order_type']
-        self.order_type2 = frontend_inputs['order_type2']
+        self.order_type = frontend_inputs['orderType']
+        self.order_type2 = frontend_inputs['orderType2']
         self.lots = int(frontend_inputs['lots'])
-        self.adjustment_trigger = float(frontend_inputs['adjustment_trigger'])
-        self.cycle_type = frontend_inputs['cycle_type']
-        self.max_loss = float(frontend_inputs['max_loss'])
+        self.adjustment_trigger = self.parse_adjustment_trigger(frontend_inputs['adjustment'])
+        self.cycle_type = frontend_inputs['adjustmentCycle']
+        self.max_loss = float(frontend_inputs['maxLoss'])
         self.target = float(frontend_inputs['target'])
-        self.exit_time = datetime.strptime(frontend_inputs['exit_time'], '%H:%M:%S').time()
+
+    def parse_adjustment_trigger(self, adjustment):
+        return float(adjustment[:-1])
 
     def get_current_price(self):
         return self.websocket_client.get_latest_price(self.instrument)
@@ -32,7 +44,7 @@ class LegsStrategy:
         return f"{self.instrument}{atm_call_strike}CE", f"{self.instrument}{atm_put_strike}PE"
 
     def deploy_strangle(self):
-        current_time = datetime.datetime.now().time()
+        current_time = datetime.now().time()
         if current_time >= self.entry_time:
             call_option, put_option = self.find_atm_options()
 
@@ -84,37 +96,38 @@ class LegsStrategy:
             return condition == 'PROFIT' or (condition == 'LOSS' and self.adjustments_count % 3 == 0)
 
     def calculate_current_pnl(self):
-        # Calculate P&L based on current positions
         position = self.xts.getPosition()
-        #  logic to calculate P&L from the position data
-        return total_pnl  
+        return 50
 
     def exit_positions(self):
         for leg_type, order_id in self.legs.items():
             self.xts.cancelOrder(order_id)
         print("Exited all positions")
 
-    def run_strategy(self):
+    def run_strategy(self, max_iterations=100):
         self.xts.login()  
         self.deploy_strangle()
-        while not self.check_exit_conditions():
+        iteration = 0
+        while iteration < max_iterations:
             self.check_adjustments()
             time.sleep(1)
+            iteration += 1
 
-
-frontend_inputs = {
-    'entry_time': '09:30:00',
-    'instrument': 'NIFTY',
-    'order_type': 'LIMIT',
-    'order_type2': 'MIS',
-    'lots': '1',
-    'adjustment_trigger': '2',
-    'cycle_type': 'Cycle 1, Cycle 2, Cycle 3 and continue',
-    'max_loss': '1000',
-    'target': '2000',
-    'exit_time': '15:30:00'
-}
-
-websocket_client = WebSocketClient()  
-strategy = LegsStrategy(frontend_inputs, websocket_client)
-strategy.run_strategy()
+if __name__ == '__main__':
+    frontend_inputs = {
+        'entryTime': '2024-07-20T00:15:37',
+        'instrument': 'IDEAFORGE',
+        'orderType': 'Market',
+        'orderType2': 'MIS',
+        'lots': '10',
+        'adjustment': '1.5x',
+        'adjustmentCycle': 'Cycle 3',
+        'maxLossType': 'Percentage',
+        'maxLoss': '10',
+        'targetType': 'Percentage',
+        'target': '10',
+        'exitTime': '2024-07-20T00:15:58'
+    }
+     
+    strategy = LegsStrategy(frontend_inputs)
+    strategy.run_strategy(max_iterations=10) 

@@ -4,16 +4,16 @@
         <form id="controllerForm">
             <div class="mb-3">
                 <label class="form-label" for="entryTime">Entry Time</label>
-                <input class="form-control" id="entryTime" type="datetime-local" step="1">
+                <input class="form-control" id="entryTime" name="entryTime" type="datetime-local" step="1">
             </div>
             <div class="mb-3 position-relative">
                 <label class="form-label" for="instrument">Instrument</label>
-                <input class="form-control" id="instrument" type="text" autocomplete="off">
+                <input class="form-control" id="instrument" name="instrument" type="text" autocomplete="off">
                 <ul id="instrumentOptions" class="list-group position-absolute w-100 d-none" style="z-index: 1000; max-height: 200px; overflow-y: auto;"></ul>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="orderType">Order Type</label>
-                <select class="form-select" id="orderType">
+                <select class="form-select" id="orderType" name="orderType">
                     <option value="">Select an option</option>
                     <option value="Limit">Limit</option>
                     <option value="Market">Market</option>
@@ -21,7 +21,7 @@
             </div>
             <div class="mb-3">
                 <label class="form-label" for="orderType2">Order Type 2</label>
-                <select class="form-select" id="orderType2">
+                <select class="form-select" id="orderType2" name="orderType2">
                     <option value="">Select an option</option>
                     <option value="MIS">MIS</option>
                     <option value="NORMAL">NORMAL</option>
@@ -29,11 +29,11 @@
             </div>
             <div class="mb-3">
                 <label class="form-label" for="lots">Lots</label>
-                <input class="form-control" id="lots" type="number" min="1" step="1">
+                <input class="form-control" id="lots" name="lots" type="number" min="1" step="1">
             </div>
             <div class="mb-3">
                 <label class="form-label" for="adjustment">Adjustment When Premium Becomes</label>
-                <select class="form-select" id="adjustment">
+                <select class="form-select" id="adjustment" name="adjustment">
                     <option value="">Select an option</option>
                     <option value="1x">1x</option>
                     <option value="1.5x">1.5x</option>
@@ -43,7 +43,7 @@
             </div>
             <div class="mb-3">
                 <label class="form-label" for="adjustmentCycle">Adjustments Cycle Type</label>
-                <select class="form-select" id="adjustmentCycle">
+                <select class="form-select" id="adjustmentCycle" name="adjustmentCycle">
                     <option value="">Select an option</option>
                     <option value="Cycle 1">Cycle 1</option>
                     <option value="Cycle 2">Cycle 2</option>
@@ -60,7 +60,7 @@
                     <input type="radio" class="btn-check" name="maxLossType" id="maxLossMTM" autocomplete="off">
                     <label class="btn btn-outline-primary" for="maxLossMTM">MTM</label>
                 </div>
-                <input class="form-control" id="maxLoss" type="text" placeholder="Enter percentage">
+                <input class="form-control" id="maxLoss" name="maxLoss" type="text" placeholder="Enter percentage">
             </div>
             <div class="mb-3">
                 <label class="form-label">Target for the day</label>
@@ -70,11 +70,11 @@
                     <input type="radio" class="btn-check" name="targetType" id="targetMTM" autocomplete="off">
                     <label class="btn btn-outline-primary" for="targetMTM">MTM</label>
                 </div>
-                <input class="form-control" id="target" type="text" placeholder="Enter percentage">
+                <input class="form-control" id="target" name="target" type="text" placeholder="Enter percentage">
             </div>
             <div class="mb-3">
                 <label class="form-label" for="exitTime">Exit Time</label>
-                <input class="form-control" id="exitTime" type="datetime-local" step="1">
+                <input class="form-control" id="exitTime" name="exitTime" type="datetime-local" step="1">
             </div>
             <div class="text-end">
                 <button type="submit" class="btn btn-primary">Submit</button>
@@ -82,6 +82,7 @@
         </form>
     </div>
 </div>
+
 
 <style>
     #instrumentOptions {
