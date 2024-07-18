@@ -37,59 +37,61 @@ function initializePageFunctionality() {
 
 // Initialize instrument search
 function initializeInstrumentSearch() {
-    const instrumentInput = document.getElementById('instrument');
-    if (!instrumentInput) return;
+    const instrumentInputs = [document.getElementById('instrument1'), document.getElementById('instrument2')];
+    instrumentInputs.forEach((instrumentInput, index) => {
+        if (!instrumentInput) return;
 
-    let debounceTimer;
-    instrumentInput.addEventListener('input', async (e) => {
-        const optionsList = document.getElementById('instrumentOptions');
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(async () => {
-            const input = e.target.value;
-            if (input.length >= 3) {
-                try {
-                    const response = await fetch('https://ccxt.alphaquark-case.com/symbol', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify({ symbols: [input] }),
-                    });
-                    const data = await response.json();
-                    if (data.status === 0 && data.match) {
-                        optionsList.innerHTML = '';
-                        data.match.forEach(option => {
-                            const li = document.createElement('li');
-                            li.textContent = option;
-                            li.className = 'list-group-item';
-                            li.addEventListener('click', () => {
-                                e.target.value = option;
-                                optionsList.classList.add('d-none');
-                            });
-                            optionsList.appendChild(li);
+        let debounceTimer;
+        instrumentInput.addEventListener('input', async (e) => {
+            const optionsList = document.getElementById(`instrumentOptions${index + 1}`);
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(async () => {
+                const input = e.target.value;
+                if (input.length >= 3) {
+                    try {
+                        const response = await fetch('https://ccxt.alphaquark-case.com/all-instruments', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify({ symbols: [input] }),
                         });
-                        optionsList.classList.remove('d-none');
-                    } else {
+                        const data = await response.json();
+                        if (data.status === 0 && data.match) {
+                            optionsList.innerHTML = '';
+                            data.match.forEach(option => {
+                                const li = document.createElement('li');
+                                li.textContent = option;
+                                li.className = 'list-group-item';
+                                li.addEventListener('click', () => {
+                                    e.target.value = option;
+                                    optionsList.classList.add('d-none');
+                                });
+                                optionsList.appendChild(li);
+                            });
+                            optionsList.classList.remove('d-none');
+                        } else {
+                            optionsList.classList.add('d-none');
+                        }
+                    } catch (error) {
+                        console.error('Error fetching instruments:', error);
                         optionsList.classList.add('d-none');
                     }
-                } catch (error) {
-                    console.error('Error fetching instruments:', error);
+                } else {
                     optionsList.classList.add('d-none');
                 }
-            } else {
-                optionsList.classList.add('d-none');
-            }
-        }, 300);
-    });
+            }, 300);
+        });
 
-    // Close dropdown when clicking outside
-    document.addEventListener('click', (e) => {
-        if (e.target.id !== 'instrument') {
-            const optionsList = document.getElementById('instrumentOptions');
-            if (optionsList) {
-                optionsList.classList.add('d-none');
+        // Close dropdown when clicking outside
+        document.addEventListener('click', (e) => {
+            if (e.target.id !== `instrument${index + 1}`) {
+                const optionsList = document.getElementById(`instrumentOptions${index + 1}`);
+                if (optionsList) {
+                    optionsList.classList.add('d-none');
+                }
             }
-        }
+        });
     });
 }
 
@@ -126,23 +128,37 @@ function initializeFormSubmission() {
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             const formData = new FormData(e.target);
-            const data = Object.fromEntries(formData.entries());
+            const rawData = Object.fromEntries(formData.entries());
 
-            // Handle radio buttons for max loss and target type
-            data.maxLossType = document.querySelector('[name="maxLossType"]:checked').id.replace('maxLoss', '');
-            data.targetType = document.querySelector('[name="targetType"]:checked').id.replace('target', '');
+            // Restructure the data
+            const data = {
+                entryTime: rawData.entryTime,
+                leg1: {
+                    instrument: rawData.instrument1,
+                    orderType: rawData.orderType1,
+                    orderType2: rawData.orderType21,
+                    lots: rawData.lots1
+                },
+                leg2: {
+                    instrument: rawData.instrument2,
+                    orderType: rawData.orderType2,
+                    orderType2: rawData.orderType22,
+                    lots: rawData.lots2
+                },
+                adjustment: rawData.adjustment,
+                adjustmentCycle: rawData.adjustmentCycle,
+                maxLoss: {
+                    type: document.querySelector('[name="maxLossType"]:checked').id.replace('maxLoss', ''),
+                    value: rawData.maxLoss
+                },
+                target: {
+                    type: document.querySelector('[name="targetType"]:checked').id.replace('target', ''),
+                    value: rawData.target
+                },
+                exitTime: rawData.exitTime
+            };
 
-            // Add any missing form data explicitly
-            data.entryTime = document.getElementById('entryTime').value;
-            data.instrument = document.getElementById('instrument').value;
-            data.orderType = document.getElementById('orderType').value;
-            data.orderType2 = document.getElementById('orderType2').value;
-            data.lots = document.getElementById('lots').value;
-            data.adjustment = document.getElementById('adjustment').value;
-            data.adjustmentCycle = document.getElementById('adjustmentCycle').value;
-            data.maxLoss = document.getElementById('maxLoss').value;
-            data.target = document.getElementById('target').value;
-            data.exitTime = document.getElementById('exitTime').value;
+            console.log('Structured form data:', data);
 
             try {
                 const response = await fetch('/jainam/start-strategy', {
@@ -168,7 +184,6 @@ function initializeFormSubmission() {
         });
     }
 }
-
 
 // Event listener for navigation and logout
 document.addEventListener('click', async (e) => {

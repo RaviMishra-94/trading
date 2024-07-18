@@ -6,30 +6,63 @@
                 <label class="form-label" for="entryTime">Entry Time</label>
                 <input class="form-control" id="entryTime" name="entryTime" type="datetime-local" step="1">
             </div>
-            <div class="mb-3 position-relative">
-                <label class="form-label" for="instrument">Instrument</label>
-                <input class="form-control" id="instrument" name="instrument" type="text" autocomplete="off">
-                <ul id="instrumentOptions" class="list-group position-absolute w-100 d-none" style="z-index: 1000; max-height: 200px; overflow-y: auto;"></ul>
-            </div>
-            <div class="mb-3">
-                <label class="form-label" for="orderType">Order Type</label>
-                <select class="form-select" id="orderType" name="orderType">
-                    <option value="">Select an option</option>
-                    <option value="Limit">Limit</option>
-                    <option value="Market">Market</option>
-                </select>
-            </div>
-            <div class="mb-3">
-                <label class="form-label" for="orderType2">Order Type 2</label>
-                <select class="form-select" id="orderType2" name="orderType2">
-                    <option value="">Select an option</option>
-                    <option value="MIS">MIS</option>
-                    <option value="NORMAL">NORMAL</option>
-                </select>
-            </div>
-            <div class="mb-3">
-                <label class="form-label" for="lots">Lots</label>
-                <input class="form-control" id="lots" name="lots" type="number" min="1" step="1">
+            <div class="row">
+                <div class="col-md-6">
+                    <h3 class="h5 mb-3">Leg 1</h3>
+                    <div class="mb-3 position-relative">
+                        <label class="form-label" for="instrument1">Instrument</label>
+                        <input class="form-control" id="instrument1" name="instrument1" type="text" autocomplete="off">
+                        <ul id="instrumentOptions1" class="list-group position-absolute w-100 d-none" style="z-index: 1000; max-height: 200px; overflow-y: auto;"></ul>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="orderType1">Order Type</label>
+                        <select class="form-select" id="orderType1" name="orderType1">
+                            <option value="">Select an option</option>
+                            <option value="Limit">Limit</option>
+                            <option value="Market">Market</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="orderType21">Order Type 2</label>
+                        <select class="form-select" id="orderType21" name="orderType21">
+                            <option value="">Select an option</option>
+                            <option value="MIS">MIS</option>
+                            <option value="NORMAL">NORMAL</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="lots1">Lots</label>
+                        <input class="form-control" id="lots1" name="lots1" type="number" min="1" step="1">
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <h3 class="h5 mb-3">Leg 2</h3>
+                    <div class="mb-3 position-relative">
+                        <label class="form-label" for="instrument2">Instrument</label>
+                        <input class="form-control" id="instrument2" name="instrument2" type="text" autocomplete="off">
+                        <ul id="instrumentOptions2" class="list-group position-absolute w-100 d-none" style="z-index: 1000; max-height: 200px; overflow-y: auto;"></ul>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="orderType2">Order Type</label>
+                        <select class="form-select" id="orderType2" name="orderType2">
+                            <option value="">Select an option</option>
+                            <option value="Limit">Limit</option>
+                            <option value="Market">Market</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="orderType22">Order Type 2</label>
+                        <select class="form-select" id="orderType22" name="orderType22">
+                            <option value="">Select an option</option>
+                            <option value="MIS">MIS</option>
+                            <option value="NORMAL">NORMAL</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="lots2">Lots</label>
+                        <input class="form-control" id="lots2" name="lots2" type="number" min="1" step="1">
+                    </div>
+                </div>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="adjustment">Adjustment When Premium Becomes</label>
@@ -83,17 +116,16 @@
     </div>
 </div>
 
-
 <style>
-    #instrumentOptions {
+    #instrumentOptions1, #instrumentOptions2 {
         top: 100%;
         left: 0;
         right: 0;
     }
-    #instrumentOptions .list-group-item {
+    #instrumentOptions1 .list-group-item, #instrumentOptions2 .list-group-item {
         cursor: pointer;
     }
-    #instrumentOptions .list-group-item:hover {
+    #instrumentOptions1 .list-group-item:hover, #instrumentOptions2 .list-group-item:hover {
         background-color: #f8f9fa;
     }
 </style>

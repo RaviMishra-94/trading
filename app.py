@@ -328,7 +328,7 @@ def cancel_order(request_data):
 
 def run_strategy_in_thread(data):
     strategy = LegsStrategy(data)
-    strategy.run_strategy(max_iterations=10)  
+    strategy.run_strategy()
 
 @app.route('/jainam/start-strategy', methods=['POST'])
 def start_strategy():
