@@ -7,7 +7,9 @@ collection = db.allowed_users
 
 new_emails = [
     "user1@example.com",
-    "2015ravimishra@gmail.com"
+    "2015ravimishra@gmail.com",
+    "pratik1762006@gmail.com",
+    "pratik1762012@gmail.com"
 ]
 
 remove_emails = [
