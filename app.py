@@ -7,7 +7,8 @@ from urllib.parse import urlencode
 from datetime import timedelta
 from core.decorators import extract_keys
 from core.xts.xts import XTS, Order
-from core.strategy import LegsStrategy
+# from core.strategy import LegsStrategy
+from core.strategy2 import LegsStrategy
 # from core.mock_strategy import LegsStrategy 
 from threading import Thread
 
