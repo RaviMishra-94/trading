@@ -1,4 +1,8 @@
+<!-- controller.html -->
 <div class="card shadow">
+    <head>
+        <link href="{{ url_for('static', filename='css/bootstrap.min.css') }}" rel="stylesheet">
+    </head>
     <div class="card-body">
         <h2 class="card-title h4 mb-4 text-primary">Trading Controller</h2>
         <form id="controllerForm">
@@ -128,6 +132,16 @@
     #instrumentOptions1 .list-group-item:hover, #instrumentOptions2 .list-group-item:hover {
         background-color: #f8f9fa;
     }
+    .logout-btn {
+            background-color: #dc3545;
+            border-color: #dc3545;
+            color: white;
+        }
+        .logout-btn:hover {
+            background-color: #c82333;
+            border-color: #bd2130;
+            color: white;
+        }
 </style>
 
 <script>

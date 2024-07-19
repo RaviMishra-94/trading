@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Prateek Legs</title>
+    <title>Jainam Legs</title>
     <link href="{{ url_for('static', filename='css/bootstrap.min.css') }}" rel="stylesheet">
     <style>
         body, html {
@@ -21,14 +21,18 @@
             height: 40px;
             background-color: white;
             color: #2b8bda;
+            font-weight: bold;
+            font-size: 18px;
         }
         .logout-btn {
             background-color: #dc3545;
             border-color: #dc3545;
+            color: white;
         }
         .logout-btn:hover {
             background-color: #c82333;
             border-color: #bd2130;
+            color: white;
         }
     </style>
 </head>
@@ -37,7 +41,7 @@
         <!-- Left-hand menu pane -->
         <nav class="sidebar d-flex flex-column text-white">
             <div class="p-3">
-                <h1 class="h4 font-weight-bold">Prateek Legs</h1>
+                <h1 class="h4 font-weight-bold">Jainam Legs</h1>
             </div>
             <ul class="nav flex-column mt-4 flex-grow-1">
                 <li class="nav-item">
@@ -49,7 +53,7 @@
             </ul>
             <!-- User Initials and Logout button -->
             <div class="p-3 d-flex align-items-center justify-content-between">
-                <div class="user-initial rounded-circle d-flex align-items-center justify-content-center font-weight-bold">
+                <div class="user-initial rounded-circle d-flex align-items-center justify-content-center">
                     {{ current_user.name[:1] }}
                 </div>
                 <a href="/logout" class="btn logout-btn text-white font-weight-bold py-2 px-3">

@@ -11,9 +11,9 @@ db_filename = os.path.join(script_dir, 'scrip_master.db')
 
 class WebsocketLoginManager:
     def __init__(self):
-        self.websocket_data_dir = "websocket_angelone"
-        self.session_file = "websocket_utils/session.json"
-        self.credentials_file = "websocket_utils/credentials.json"
+        self.websocket_data_dir = "core"
+        self.session_file = "websocket_angelone_FnO/creds/session.json"
+        self.credentials_file = "websocket_angelone_FnO/creds/credentials.json"
         self.credentials = self.load_credentials()
         self.apiKey = self.credentials.get("api_key")
         self.client_code = self.credentials.get("client_code")
