@@ -1,5 +1,6 @@
 /legs/
 body/__pycache__/
 __pycache__/
-xtx_logs/
-xts_logs/2024-07-17/app.log
+xts_logs/
+logs/
+

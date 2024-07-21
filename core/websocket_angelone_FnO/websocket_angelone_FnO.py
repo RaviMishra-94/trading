@@ -1,10 +1,14 @@
-import sqlite3, os, time, json, pyotp
-from typing import Set
+import sqlite3
+import os
+import time
+import json
+import pyotp
+from typing import List, Dict, Any
 from SmartApi.smartWebSocketV2 import SmartWebSocketV2
 from SmartApi.smartConnect import SmartConnect
 from logzero import logger
 from datetime import datetime, timezone
-
+import threading
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'scrip_master.db')
@@ -21,16 +25,14 @@ class WebsocketLoginManager:
         self.qrValue = self.credentials.get("qr_value")
         self.auth_token = None
         self.feed_token = None
-        self.login()
 
     def load_credentials(self):
-            """Load credentials from JSON file."""
-            file_path = os.path.join(self.websocket_data_dir, self.credentials_file)
-            if not os.path.exists(file_path):
-                raise FileNotFoundError(f"Credentials file '{self.credentials_file}' not found.")
-            with open(file_path, "r") as file:
-                credentials = json.load(file)
-            return credentials
+        file_path = os.path.join(self.websocket_data_dir, self.credentials_file)
+        if not os.path.exists(file_path):
+            raise FileNotFoundError(f"Credentials file '{self.credentials_file}' not found.")
+        with open(file_path, "r") as file:
+            credentials = json.load(file)
+        return credentials
     
     def save_session(self, session_data):
         session_data['timestamp'] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S%z")
@@ -40,21 +42,20 @@ class WebsocketLoginManager:
 
     def login(self):
         try:
+            file_path = os.path.join(self.websocket_data_dir, self.session_file)
             try:
-                file_path = os.path.join(self.websocket_data_dir, self.session_file)
                 with open(file_path, 'r') as file:
                     session_data = json.load(file)
-            except (FileNotFoundError, json.JSONDecodeError):
-                session_data = None
-            if session_data:
                 login_time = datetime.strptime(session_data['timestamp'], "%Y-%m-%d %H:%M:%S%z")
                 current_time = datetime.now(timezone.utc)
-                time_diff = current_time - login_time
-                if time_diff.total_seconds() < 72000:  # 20 hours in seconds
+                if (current_time - login_time).total_seconds() < 72000:  # 20 hours
                     self.auth_token = session_data['jwtToken'].replace("Bearer ", "")
                     self.feed_token = session_data['feedToken']
-                    print("Session restored.")
+                    logger.info("Session restored.")
                     return True
+            except (FileNotFoundError, json.JSONDecodeError):
+                pass
+
             angel = SmartConnect(api_key=self.apiKey)
             totp = pyotp.TOTP(self.qrValue).now()
             data = angel.generateSession(self.client_code, self.password, totp)
@@ -62,7 +63,7 @@ class WebsocketLoginManager:
                 self.auth_token = data['data']['jwtToken'].replace("Bearer ", "")
                 self.feed_token = data['data']['feedToken']
                 self.save_session(data['data'])
-                print("Login successful.")
+                logger.info("Login successful.")
                 return True
             else:
                 logger.error(f"Failed to login: {data}")
@@ -71,17 +72,18 @@ class WebsocketLoginManager:
             logger.error(f"An error occurred during login: {error}")
             return False
 
-
 class AngelWebSocketClient:
-    def __init__(self, api_key, client_code, auth_token, feed_token, on_data_callback):
+    def __init__(self, api_key, client_code, auth_token, feed_token):
         self.api_key = api_key
         self.client_code = client_code
         self.auth_token = auth_token
         self.feed_token = feed_token
-        self.on_data_callback = on_data_callback
         self.sws = None
-        self.wsapp = None
         self.is_running = False
+        self.input_request_dict = {}
+        self.SUBSCRIBE_ACTION = 1
+        self.UNSUBSCRIBE_ACTION = 0
+        self.DEPTH = 4  # Assuming DEPTH mode is 4 based on the provided code
 
     def setup_websocket(self):
         self.sws = SmartWebSocketV2(self.auth_token, self.api_key, self.client_code, self.feed_token)
@@ -89,7 +91,6 @@ class AngelWebSocketClient:
         self.sws.on_data = self.on_data
         self.sws.on_error = self.on_error
         self.sws.on_close = self.on_close
-        self.sws.connect()
 
     def on_open(self, wsapp):
         logger.info("WebSocket connection opened.")
@@ -98,12 +99,10 @@ class AngelWebSocketClient:
         logger.info("WebSocket connection closed.")
 
     def on_error(self, wsapp, error):
-        logger.error(error)
+        logger.error(f"WebSocket error: {error}")
 
     def on_data(self, wsapp, message):
-        logger.info(f"Ticks: {message}")
-        if self.on_data_callback:
-            self.on_data_callback(message)
+        logger.info(f"Received data: {message}")
 
     def connect(self):
         if not self.sws:
@@ -117,82 +116,126 @@ class AngelWebSocketClient:
             self.sws.close_connection()
         logger.info("AngelWebSocketClient disconnected")
 
-    def subscribe(self, symbol, exchange, segment, mode=1):
+    def subscribe(self, symbol: str, exchange: str, segment: str, mode: int = 1) -> bool:
         if not self.sws:
             logger.error("WebSocket not initialized")
             return False
-        token_list = self.get_token_list(symbol, exchange, segment)
-        if token_list is None:
-            logger.error(f"Failed to get token for {symbol} on {exchange} ({segment})")
-            return False
+
         try:
             correlation_id = f"sub_{time.time()}"
+            exchange_type = self._get_exchange_type(exchange)
+            token = self._get_token_list(symbol)
+            
+            if not token:
+                logger.error(f"Failed to get token for {symbol}")
+                return False
+
+            token_list = [{"exchangeType": exchange_type, "tokens": token}]
+            print(token_list)
+
             self.sws.subscribe(correlation_id, mode, token_list)
-            logger.info(f"Subscribed to {symbol} on {exchange} ({segment}) with mode {mode}")
+            
+            logger.info(f"Successfully subscribed to {symbol} on {exchange} ({segment}) with mode {mode}")
             return True
         except Exception as e:
             logger.error(f"Error subscribing to {symbol}: {str(e)}")
             return False
 
-    def unsubscribe(self, symbol, exchange, segment, mode=1):
+    def unsubscribe(self, symbol: str, exchange: str, segment: str, mode: int = 1) -> bool:
         if not self.sws:
             logger.error("WebSocket not initialized")
             return False
-        token_list = self.get_token_list(symbol, exchange, segment)
-        if token_list is None:
-            logger.error(f"Failed to get token for {symbol} on {exchange} ({segment})")
-            return False
+
         try:
             correlation_id = f"unsub_{time.time()}"
+            exchange_type = self._get_exchange_type(exchange)
+            token = self._get_token_list(symbol, exchange, segment)
+            
+            if not token:
+                logger.error(f"Failed to get token for {symbol}")
+                return False
+
+            token_list = [{"exchangeType": exchange_type, "tokens": [token]}]
+
             self.sws.unsubscribe(correlation_id, mode, token_list)
-            logger.info(f"Unsubscribed from {symbol} on {exchange} ({segment}) with mode {mode}")
+            
+            logger.info(f"Successfully unsubscribed from {symbol} on {exchange} ({segment}) with mode {mode}")
             return True
         except Exception as e:
             logger.error(f"Error unsubscribing from {symbol}: {str(e)}")
             return False
+        
+    def _get_exchange_type(self, exchange: str) -> int:
+        exchange_types = {
+            "NSE": 1,
+            "NFO": 2,
+            "BSE": 3,
+            "BFO": 4,
+            "MCX": 5,
+            "NCX": 7,
+            "CDS": 13
+        }
+        return exchange_types.get(exchange.upper(), 1) 
+        
+    def _get_token_list(self, symbol: str) -> List[Dict[str, List[str]]]:
+        tokens = get_matching_names_FnO(symbol)
+        print(tokens)
+        if not tokens:
+            logger.error(f"No tokens found for symbol: {symbol}")
+            return []
+        return tokens
 
-
-    def get_token_list(self, symbol):
-        token = get_matching_names_FnO(symbol)
-        if token is None:
-            logger.info("Token not found for the given symbol and exchange")
-            return None
-        token_list = [{"tokens": [token]}]
-        return token_list
-
-
-def get_matching_names_FnO(symbol: str) -> Set[str]:
+def get_matching_names_FnO(symbol: str) -> List[str]:
     try:
         with sqlite3.connect(db_filename) as conn:
             cursor = conn.cursor()
             cursor.execute("SELECT DISTINCT Token FROM angelOne_scrip_data WHERE Symbol LIKE ?", (f'{symbol}%',))
-            results = set(row[0] for row in cursor.fetchall())
-            print(results)
+            results = [row[0] for row in cursor.fetchall()]
+        logger.info(f"Found tokens for {symbol}: {results}")
         return results
     except sqlite3.Error as e:
-        print(f"An error occurred: {e}")
-        return set()
-    
-def run_angel_websocket():
-    global angel_client, shutdown_event
-    try:
-        login_data = WebsocketLoginManager()
-        angel_client = AngelWebSocketClient(
-            api_key=login_data.apiKey,
-            client_code=login_data.client_code,
-            auth_token=login_data.auth_token,
-            feed_token=login_data.feed_token,
+        logger.error(f"Database error: {e}")
+        return []
+
+class WebSocketManager:
+    def __init__(self):
+        self.login_manager = WebsocketLoginManager()
+        self.angel_client = None
+        self.shutdown_event = threading.Event()
+
+    def start(self):
+        if not self.login_manager.login():
+            logger.error("Failed to login. Exiting.")
+            return
+
+        self.angel_client = AngelWebSocketClient(
+            api_key=self.login_manager.apiKey,
+            client_code=self.login_manager.client_code,
+            auth_token=self.login_manager.auth_token,
+            feed_token=self.login_manager.feed_token,
         )
-        angel_client.connect()
+        self.angel_client.connect()
         logger.info("AngelOne WebSocket connected successfully")
-        while not shutdown_event.is_set():
-            shutdown_event.wait(1)
-    except Exception as e:
-        logger.error(f"Error in run_angel_websocket: {str(e)}")
-    finally:
-        if angel_client:
-            angel_client.disconnect()
-        logger.info("WebSocket thread shutting down")
-    
+
+        try:
+            while not self.shutdown_event.is_set():
+                self.shutdown_event.wait(1)
+        except KeyboardInterrupt:
+            logger.info("Received interrupt. Shutting down...")
+        finally:
+            self.stop()
+
+    def stop(self):
+        self.shutdown_event.set()
+        if self.angel_client:
+            self.angel_client.disconnect()
+        logger.info("WebSocket manager stopped")
+
 if __name__ == '__main__':
-    token = get_matching_names_FnO('')
+    manager = WebSocketManager()
+    try:
+        manager.start()
+    except Exception as e:
+        logger.error(f"An error occurred: {e}")
+    finally:
+        manager.stop()
