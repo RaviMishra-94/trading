@@ -18,6 +18,7 @@ class Strategy3():
         self.load_session()
         self.login()
 
+    # load credentials from the credentials file
     def load_credentials(self):
         credentials_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'credentials', 'creds.json')
         try:
@@ -33,6 +34,7 @@ class Strategy3():
         except KeyError as e:
             print(f"Missing key in the credentials file: {e}")
 
+    # load session token from the session file
     def load_session(self):
         session_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'credentials', 'session.json')
         try:
@@ -48,6 +50,7 @@ class Strategy3():
         except KeyError as e:
             print(f"Missing key in the session file: {e}")
 
+    # save session token to the session file
     def save_session(self):
         session_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'credentials', 'session.json')
         try:
@@ -61,6 +64,7 @@ class Strategy3():
         except Exception as error:
             print(f"An error occurred while saving the session: {error}")
 
+    # login to the Jainam API if the token is not present or expired
     def login(self):
         if self.token and self.timestamp:
             elapsed_time = datetime.now() - self.timestamp
@@ -88,17 +92,23 @@ class Strategy3():
         except Exception as error:
             print("An error occurred during login:", error)
             return None
-
+        
+    # gets the order data from the frontend and stores it in the order_data attribute
     def get_order_from_frontend(self, frontend_order) :
         # common
         entryTime = datetime.strptime(frontend_order['entryTime'], "%Y-%m-%dT%H:%M:%S")
+        adjustement = int(frontend_order['adjustement'][:-1]) # 1.5x, 2.0x, 2.5x, 3.0x
+        adjustmentCycle =  frontend_order['adjustmentCycle']
+        maxLoss = frontend_order['maxLoss']
+        target = frontend_order['target']
+        exitTime = datetime.strptime(frontend_order['exitTime'], "%Y-%m-%dT%H:%M:%S")
         
         # leg 1
         instrumentL1 = frontend_order['leg1']['instrument']
         orderTypeL1 = frontend_order['leg1']['orderType']
         productTypeL1 = frontend_order['leg1']['orderType2'] 
 
-        instrumentL1_lot_size = self.ws.get_lot_size(instrumentL1)   
+        instrumentL1_lot_size = self.get_lot_size(instrumentL1)   
         lotsL1 = frontend_order['leg1']['lots']
         quantityL1 = lotsL1 * instrumentL1_lot_size
 
@@ -111,20 +121,6 @@ class Strategy3():
         lotsL2 = frontend_order['leg2']['lots']
         quantityL2 = lotsL2 * instrumentL2_lot_size
         
-        # common
-        adjustement = int(frontend_order['adjustement'][:-1]) # 1.5x, 2.0x, 2.5x, 3.0x
-
-        if frontend_order['adjustmentCycle'] == 'Cycle1':
-            adjustmentCycle = 1
-        elif frontend_order['adjustmentCycle'] == 'Cycle2':
-            adjustmentCycle = 2
-        elif frontend_order['adjustmentCycle'] == 'Cycle3':
-            adjustmentCycle = 3
-
-        maxLoss = frontend_order['maxLoss']
-        target = frontend_order['target']
-        exitTime = datetime.strptime(frontend_order['exitTime'], "%Y-%m-%dT%H:%M:%S")
-
         self.order_data = {
             'entryTime': entryTime,
             'instrumentL1': instrumentL1,
@@ -144,151 +140,189 @@ class Strategy3():
             'exitTime': exitTime
         }
 
+    # starts the strategy
     def start(self, frontend_order):
-        if self.token is None:
-            print("No token found, exiting.")
+        if any(credential is None for credential in [self.token, self.apiKey, self.secretKey]):
+            print("Check login credentials.")
+            return
+
+        print("Starting strategy")
+        openL1, openL2 = self.open_legs()
+
+        if openL1 is None: 
+            print("Error opening legs. Exiting.")
+            return
+        if openL2 is None:  
+            print("Error opening legs. Exiting.")
             return
         
-        print("Starting strategy")
-
         self.get_order_from_frontend(frontend_order)
+        if self.order_data['adjustmentCycle'] == 'Cycle 1':
+            self.cycle(4)
+        elif self.order_data['adjustmentCycle'] == 'Cycle 2':
+            self.cycle(3)
+        elif self.order_data['adjustmentCycle'] == 'Cycle 3':
+            self.cycle(2)
 
-        if self.order_data['adjustmentCycle'] == 1:
-            self.cycle1()
-        elif self.order_data['adjustmentCycle'] == 2:
-            self.cycle2()
-        elif self.order_data['adjustmentCycle'] == 3:
-            self.cycle3()
+    # places the order for the legs
+    def open_legs(self):
+        leg1_orderId = self.place_order('SELL', self.order_data['instrumentL1'], self.order_data['orderTypeL1'], self.order_data['productTypeL1'], self.order_data['quantityL1'])
+        leg2_orderId = self.place_order('SELL', self.order_data['instrumentL1'], self.order_data['orderTypeL1'], self.order_data['productTypeL1'], self.order_data['quantityL1'])
+        return leg1_orderId, leg2_orderId
 
-    def open_leg1(self):
-        self.place_leg1_order('SELL')
+    def closing_leg(self):
+        leg1 = self.place_order('BUY', self.order_data['instrumentL1'], self.order_data['orderTypeL1'], self.order_data['productTypeL1'], self.order_data['quantityL1'])
+        leg2 = self.place_order('BUY', self.order_data['instrumentL1'], self.order_data['orderTypeL1'], self.order_data['productTypeL1'], self.order_data['quantityL1'])
+        return leg1, leg2
 
-    def closing_leg1(self):
-        self.place_leg2_order('BUY')
-
-    def open_leg2(self):
-        self.place_leg2_order('SELL')
-
-    def closing_leg2(self):
-        self.place_leg2_order('BUY')
-
-    def place_leg1_order(self, transactionType):
+    def place_order(self, transactionType, instrument, orderType, productType, quantity):
         print("Placing order for Leg 1")
+
+        current_datetime = datetime.now().strftime("%Y%m%d%H%M%S%f") # current time in milliseconds
+        uniqueOrderId = (instrument + current_datetime)[-18:] 
         
         leg1_order = {
             "transactionType": transactionType,
-            "tradingSymbol": self.order_data['instrumentL1'],
+            "tradingSymbol": instrument,
             "exchange": "NSE",
             "segment": "FO",
-            "orderType": self.order_data['orderTypeL1'],
-            "productType": self.order_data['productTypeL1'],
+            "orderType": orderType,
+            "productType": productType,
             "price": 0,
-            "quantity": self.order_data['quantityL1'],
+            "quantity": quantity,
             "discQuantity": 0,
             "duration": "IOC",  # IOC, DAY
             "stopLossPrice": 0,
-            "uniqueOrderId": "rv190724BLM"
+            "uniqueOrderId": uniqueOrderId
         }
         orderL1 = Order(**leg1_order)
 
         try:
-            resultL1 = self.jainam_instance.placeOrder(order=orderL1, clientID="*****").to_dict()
-            if resultL1.get('status') != 0:
-                self.orderIdL1 = resultL1['orderId']
-                return True, self.orderIdL1
+            result = self.jainam_instance.placeOrder(order=orderL1, clientID="*****").to_dict()
+            if result.get('status') != 0:
+                orderId = result['orderId']
+                return orderId
             else:
-                print("Error placing order for leg 1")
-                return False, None
+                print("Error placing order for leg")
+                return None
         except Exception as error:
-            print("An error occurred while placing order for leg 1:", error)
-            return False, None
-
-    def place_leg2_order(self, transactionType):
-        print("Placing order for Leg 2")
+            print("An error occurred while placing order for leg:", error)
+            return None
         
-        leg2_order = {
-            "transactionType": transactionType,
-            "tradingSymbol": self.order_data['instrumentL2'],
+    def open_new_leg(self):
+        instrument = self.order_data['instrumentL2']    
+        current_datetime = datetime.now().strftime("%Y%m%d%H%M%S%f") # current time in milliseconds
+        uniqueOrderId = (instrument + current_datetime)[-18:] 
+        new_leg = {
+            "transactionType": "SELL", 
+            "tradingSymbol": instrument, # ?
             "exchange": "NSE",
             "segment": "FO",
-            "orderType": self.order_data['orderTypeL2'],
-            "productType": self.order_data['productType2'],
+            "orderType": self.order_data['orderTypeL2'], # ?
+            "productType": self.order_data['productType2'], # ?
             "price": 0,
-            "quantity": self.order_data['quantityL2'],
+            "quantity": self.order_data['quantityL2'], # ? 
             "discQuantity": 0,
             "duration": "IOC",  # IOC, DAY
             "stopLossPrice": 0,
-            "uniqueOrderId": "rv190724BLM"
+            "uniqueOrderId": uniqueOrderId
         }
-        orderL2 = Order(**leg2_order)
-
+        order_newleg = Order(**new_leg)
+        print("Opening new leg")
         try:
-            resultL2 = self.jainam_instance.placeOrder(order=orderL2, clientID="*****").to_dict()
-            if resultL2.get('status') != 0:
-                self.orderIdL2 = resultL2['orderId']
-                return True, self.orderIdL2
+            result_newleg = self.jainam_instance.placeOrder(order=order_newleg, clientID="*****").to_dict()
+            if result_newleg.get('status') != 0:
+                self.orderId_newleg = result_newleg['orderId']
+                return True, self.orderId_newleg
             else:
-                print("Error placing order for leg 2")
+                print("Error placing order for new leg")
                 return False, None
         except Exception as error:
-            print("An error occurred while placing order for leg 2:", error)
+            print("An error occurred while placing order for new leg:", error)
             return False, None
-
-    # def place_initial_legs(self):
-    #     print("Opening legs")
-        
-    #     leg1_result = self.place_leg1_order()
-    #     leg2_result = self.place_leg2_order()
-
-    #     return {
-    #         "leg1": {"success": leg1_result[0], "orderId": leg1_result[1]},
-    #         "leg2": {"success": leg2_result[0], "orderId": leg2_result[1]}
-    #     }
-
-    def open_new_leg(self):
-        print("Opening new leg")
 
     def close_new_leg(self):    
         print("Closing new leg")
+
+    # dynamic cycle
+    def cycle(self, no_of_adjustments):
+        print(f"Executing Cycle{5-int(no_of_adjustments)}")
+        true_count = 0
+        max_true_count = int(no_of_adjustments)
+        adjustments = 0
+
+        while true_count < max_true_count:
+            adjustments += 1
+            print(f"adjustment - {adjustments}")
+            if self.adjustment_profit_leg():
+                true_count += 1
+                print(f"Adjustment successful. True count: {true_count}")
+                if true_count >= max_true_count:
+                    print(f"Reached {max_true_count} successful adjustments. Exiting cycle.")
+                    break
+            else:
+                print("Adjustment not needed or unsuccessful.")
+            # Optional: to prevent infinite loop
+            if adjustments >= 1000: 
+                print("Reached maximum allowed iterations. Exiting cycle.")
+                break
+        print(f"Cycle 1 completed. Total successful adjustments: {true_count}")
         
-    def cycle1(self):
-        print("Executing Cycle 1")
+        while True:
+            if self.adjustment_loss_leg():
+                print("Adjustment successful.")
+            else:
+                print("Adjustment not needed or unsuccessful.")
+         
+            if adjustments >= 1000:
+                print("Reached maximum allowed iterations. Exiting cycle.")
+                break
 
-        for i in range(4): # Adjustment 1,2,3,4
-            self.adjustment_profit_leg()
-            profit = self.check_profit()
-            if profit >= self.order_data['adjustment']:
-                self.close_leg()
-                self.open_new_leg()
+    # adjustment methods
+    def adjustment_profit_leg(self):
+        print("Adjusting profit leg")
 
-        self.adjustment_loss_leg() # Adjustment 5
+        ltpL1 = self.get_ltp(self.order_data['instrumentL1'])
+        ltpL2 = self.get_ltp(self.order_data['instrumentL2'])
 
-        
+        if ltpL1 >= self.order_data['adjustment'] * self.entryPriceL1:
+            self.close_new_leg(self.order_data['instrumentL1'])
+            self.open_new_leg(self.near_l2, self.quantity_what) #??
+            return True
 
-    def cycle2(self):
-        print("Executing Cycle 2")
+        if ltpL2 >= self.order_data['instrumentL1'] * self.entryPriceL2:
+            self.close_new_leg(self.order_data['instrumentL2'])
+            self.open_new_leg(self.near_l1, self.quanity_what) #??
+            return True
 
-        adjustment_count = 0    
-        for i in range(4): # Adjustment 1,2,3
-            self.adjustment_profit_leg()
-            profit = self.check_profit()
-            if profit >= self.order_data['adjustment']:
-                self.close_leg()
-                self.open_new_leg()
+        return False
 
-        self.adjustment_loss_leg() # Adjustment 4
+    def adjustment_loss_leg(self):
+        print("Adjusting loss leg")
+    
+        ltpL1 = self.get_ltp(self.order_data['instrumentL1'])
+        ltpL2 = self.get_ltp(self.order_data['instrumentL2'])
 
-    def cycle3(self):
-        print("Executing Cycle 3")
+        if ltpL1 <= self.order_data['adjustment'] * self.entryPriceL1:
+            self.close_new_leg(self.order_data['instrumentL1'])
+            self.open_new_leg(self.near_l2, self.order_data['quantityL1'])
+            return True
 
-        for i in range(4): # Adjustment 1,2
-            self.adjustment_profit_leg()
-            profit = self.check_profit()
-            if profit >= self.order_data['adjustment']:
-                self.close_leg()
-                self.open_new_leg()
+        if ltpL2 <= self.order_data['adjustment'] * self.entryPriceL2:
+            self.close_new_leg(self.order_data['instrumentL2'])
+            self.open_new_leg(self.near_l2, self.quantity_what) #?? 
+            return True
 
-        self.adjustment_loss_leg() # Adjustment 3
+        return False
+
+    def get_ltp(self, instrument):
+        # will come from websocket
+        return self.ws.get_ltp(instrument)
+    
+    def get_lot_size(self, instrument):
+        # will come from .db
+        pass
+    
 
     
 

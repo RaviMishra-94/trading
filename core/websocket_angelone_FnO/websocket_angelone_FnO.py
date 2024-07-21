@@ -196,6 +196,54 @@ def get_matching_names_FnO(symbol: str) -> List[str]:
     except sqlite3.Error as e:
         logger.error(f"Database error: {e}")
         return []
+    
+def get_symbol_from_token(token, exchange_type):
+    exchange_map = {1: "NSE", 2: "BSE", 4: "NFO", 6: "CDS", 7: "MCX", 13: "NCDEX"}
+    exchange = exchange_map.get(exchange_type, "Unknown")
+    
+    conn = sqlite3.connect(db_filename)
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT Symbol FROM angelOne_scrip_data WHERE Token = ? AND Segment = ?", (token, exchange))
+        row = cursor.fetchone()
+        if row:
+            symbol = row[0]
+            if symbol.endswith('-EQ'):
+                symbol = symbol[:-3]  # Remove '-EQ' suffix
+            return symbol
+        else:
+            return "Unknown"
+    except Exception as e:
+        logger.error(f"Error fetching symbol from database: {str(e)}")
+        return "Unknown"
+    finally:
+        conn.close()
+
+def transform_market_data(data):
+    exchange_map = {1: "NSE", 2: "BSE", 4: "NFO", 6: "CDS", 7: "MCX", 13: "NCDEX"}
+    exchange = exchange_map.get(data['exchange_type'], "Unknown")
+    
+    symbol = get_symbol_from_token(data['token'], data['exchange_type'])
+
+    transformed_data = {
+        "subscription_mode": data['subscription_mode'],
+        "exchange": exchange,
+        "stockSymbol": symbol,
+        "sequence_number": data['sequence_number'],
+        "exchange_timestamp": data['exchange_timestamp'],
+        "last_traded_price": data['last_traded_price'] / 100,
+        "subscription_mode_val": data['subscription_mode_val']
+    }
+    
+    return transformed_data
+
+def on_market_data(message):
+    try:
+        transformed_message = transform_market_data(message)
+        socketio.emit('market_data', transformed_message, namespace='/')
+        logger.info(f"Emitted transformed market data: {transformed_message}")
+    except Exception as e:
+        logger.error(f"Error transforming market data: {str(e)}")
 
 class WebSocketManager:
     def __init__(self):
