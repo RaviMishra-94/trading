@@ -1,4 +1,4 @@
-from core.strategy3 import Strategy3, get_lot_size, get_matching_names
+from core.strategy import Strategy3, get_lot_size, get_matching_names
 
 
 # data_fetcher = Strategy3()

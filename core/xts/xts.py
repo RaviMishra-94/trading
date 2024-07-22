@@ -6,7 +6,7 @@ from core.body.Order import Order
 from core.body.Response import OrderBookResponse, ErrorResponse, TradeBookResponse, HoldingResponse, PositionResponse, \
     OrderBookStructure, OrderResponse, TradeBookStructure, HoldingResponseStructure, PositionResponseStructure, \
     OrderStatusResponse
-from core.decorators import handle_parse_error
+from core.common.decorators import handle_parse_error
 from core.xts.xts_scrip_master import get_scrip_id_from_isin, get_scrip_id_from_symbol, get_scrip_id_from_concisename, \
     get_scrip_id_from_fullname, get_symbol_from_id, get_fullname_from_id
 
