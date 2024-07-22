@@ -1,65 +1,74 @@
-from core.xts.xts import XTS, Order
-from core.websocket_angelone_FnO.websocket_angelone_FnO import AngelWebSocketClient
+# strategy3.py
+from .xts.xts import XTS, Order
 from datetime import datetime, timedelta
-import json, os
-from core.decorators import extract_keys
+import json, os, sqlite3, re
+from logzero import logger
+from typing import Set
+from .websocket_angelone_FnO.websocket_call import WebsocketCall
 
+
+script_dir = os.path.dirname(os.path.abspath(__file__))
+db_filename = os.path.join(script_dir, 'websocket_angelone_FnO', 'scrip_master.db')
 
 class Strategy3():
-    def __init__(self) -> None:
-        self.ws = AngelWebSocketClient()
-        self.apiKey = None
-        self.secretKey = None
+    def __init__(self, instrument_initials=None ) :
+        # self.ws = AngelWebSocketClient()
+        self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+        self.credentials_dir = os.path.join(self.root_dir, 'credentials')
+        self.session_file = os.path.join(self.credentials_dir, 'session.json')
+        self.credentials_file = os.path.join(self.credentials_dir, 'creds.json')
+        self.credentials = self.load_credentials()
+        self.apiKey = self.credentials.get("apiKey")
+        self.secretKey = self.credentials.get("secretKey")
         self.token = None
         self.jainam_instance = None 
         self.order_data = None 
         self.jainam_instance = None
+        self.leg1 = None
+        self.leg2 = None
+        self.leg1_status = 'closed'
+        self.leg2_status = 'closed' 
+        self.order_data = {}
+        self.leg1_data = {}
+        self.leg2_data = {}
+        self.instrument_initials = instrument_initials
         self.load_credentials()
         self.load_session()
         self.login()
 
     # load credentials from the credentials file
     def load_credentials(self):
-        credentials_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'credentials', 'creds.json')
         try:
-            with open(credentials_path) as file:
-                data = json.load(file)
-                self.apiKey = data.get('apiKey')
-                self.secretKey = data.get('secretKey')
-                print(data)
+            with open(self.credentials_file) as file:
+                return json.load(file)
         except FileNotFoundError:
-            print(f"Credentials file not found at {credentials_path}")
+            print(f"Credentials file not found at {self.credentials_file}")
         except json.JSONDecodeError:
-            print(f"Error decoding JSON from the credentials file at {credentials_path}")
-        except KeyError as e:
-            print(f"Missing key in the credentials file: {e}")
+            print(f"Error decoding JSON from the credentials file at {self.credentials_file}")
+        return {}
 
-    # load session token from the session file
     def load_session(self):
-        session_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'credentials', 'session.json')
         try:
-            with open(session_path) as file:
+            with open(self.session_file) as file:
                 data = json.load(file)
                 self.token = data.get('token')
                 self.timestamp = datetime.fromisoformat(data.get('timestamp'))
                 print(f"Loaded session token: {self.token} at {self.timestamp}")
         except FileNotFoundError:
-            print(f"Session file not found at {session_path}")
+            print(f"Session file not found at {self.session_file}")
         except json.JSONDecodeError:
-            print(f"Error decoding JSON from the session file at {session_path}")
+            print(f"Error decoding JSON from the session file at {self.session_file}")
         except KeyError as e:
             print(f"Missing key in the session file: {e}")
 
-    # save session token to the session file
     def save_session(self):
-        session_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'credentials', 'session.json')
         try:
-            with open(session_path, 'w') as file:
+            with open(self.session_file, 'w') as file:
                 data = {
                     'token': self.token,
                     'timestamp': datetime.now().isoformat()
                 }
-                json.dump(data, file)
+                json.dump(data, file, indent=4)
                 print(f"Session saved with token: {self.token}")
         except Exception as error:
             print(f"An error occurred while saving the session: {error}")
@@ -94,51 +103,71 @@ class Strategy3():
             return None
         
     # gets the order data from the frontend and stores it in the order_data attribute
-    def get_order_from_frontend(self, frontend_order) :
-        # common
+    def get_order_from_frontend(self, frontend_order):
+        # Common
         entryTime = datetime.strptime(frontend_order['entryTime'], "%Y-%m-%dT%H:%M:%S")
-        adjustement = int(frontend_order['adjustement'][:-1]) # 1.5x, 2.0x, 2.5x, 3.0x
-        adjustmentCycle =  frontend_order['adjustmentCycle']
+        adjustement = int(frontend_order['adjustement'][:-1])  # 1.5x, 2.0x, 2.5x, 3.0x
+        adjustmentCycle = frontend_order['adjustmentCycle']
         maxLoss = frontend_order['maxLoss']
         target = frontend_order['target']
         exitTime = datetime.strptime(frontend_order['exitTime'], "%Y-%m-%dT%H:%M:%S")
         
-        # leg 1
+        # Leg 1
         instrumentL1 = frontend_order['leg1']['instrument']
+        entryPriceL1 = get_ltp(instrumentL1)
         orderTypeL1 = frontend_order['leg1']['orderType']
         productTypeL1 = frontend_order['leg1']['orderType2'] 
-
-        instrumentL1_lot_size = self.get_lot_size(instrumentL1)   
+        instrumentL1_lot_size = get_lot_size(instrumentL1)   
         lotsL1 = frontend_order['leg1']['lots']
         quantityL1 = lotsL1 * instrumentL1_lot_size
 
-        # leg 2
+        # Leg 2
         instrumentL2 = frontend_order['leg2']['instrument']
+        entryPriceL2 = get_ltp(instrumentL2)
         orderTypeL2 = frontend_order['leg2']['orderType']
         productTypeL2 = frontend_order['leg2']['orderType2']
-
-        instrumentL2_lot_size = self.ws.get_lot_size(instrumentL2)
+        instrumentL2_lot_size = get_lot_size(instrumentL2)
         lotsL2 = frontend_order['leg2']['lots']
         quantityL2 = lotsL2 * instrumentL2_lot_size
+
+        initial_alphaL1 = self.get_initial_alpha(instrumentL1)
+        initial_alphaL2 = self.get_initial_alpha(instrumentL2)
+
+        if initial_alphaL1 != initial_alphaL2:
+            return False, "Initial alphabets of the instruments do not match."
         
         self.order_data = {
             'entryTime': entryTime,
-            'instrumentL1': instrumentL1,
-            'orderTypeL1': orderTypeL1,
-            'productTypeL1': productTypeL1,
-            'quantityL1': quantityL1,
-            'instrumentL2': instrumentL2,
-            'orderTypeL2': orderTypeL2,
-            'productType2': productTypeL2,
-            'quantityL2': quantityL2,
             'adjustement': adjustement,
             'adjustmentCycle': adjustmentCycle,
-            'maxLossPercentage': maxLoss['value'] if maxLoss['type'] == 'Percentage' else None,
-            'maxLossMTM': maxLoss['value'] if maxLoss['type'] == 'MTM' else None,
-            'targetPercentage': target['value'] if target['type'] == 'Percentage' else None,
-            'targetMTM': target['value'] if target['type'] == 'MTM' else None,
-            'exitTime': exitTime
+            'maxLoss': maxLoss,
+            'target': target,
+            'exitTime': exitTime,
         }
+
+        self.leg1_data = {
+            'instrument': instrumentL1,
+            'orderType': orderTypeL1,
+            'productType': productTypeL1,
+            'quantity': quantityL1,
+            'entryPrice': entryPriceL1
+        }
+
+        self.leg2_data = {
+            'instrument': instrumentL2,
+            'orderType': orderTypeL2,
+            'productType': productTypeL2,
+            'quantity': quantityL2,
+            'entryPrice': entryPriceL2
+        }
+
+        return entryPriceL1, entryPriceL2
+
+    def get_initial_alpha(self, instrument):
+            match = re.match(r"^[A-Za-z]+", instrument)
+            match = match.group(0) if match else ""
+            self.instrument_initials = match
+            return match
 
     # starts the strategy
     def start(self, frontend_order):
@@ -147,7 +176,8 @@ class Strategy3():
             return
 
         print("Starting strategy")
-        openL1, openL2 = self.open_legs()
+        openL1 = self.open_leg1()
+        openL2 = self.open_leg2()
 
         if openL1 is None: 
             print("Error opening legs. Exiting.")
@@ -165,19 +195,71 @@ class Strategy3():
             self.cycle(2)
 
     # places the order for the legs
-    def open_legs(self):
-        leg1_orderId = self.place_order('SELL', self.order_data['instrumentL1'], self.order_data['orderTypeL1'], self.order_data['productTypeL1'], self.order_data['quantityL1'])
-        leg2_orderId = self.place_order('SELL', self.order_data['instrumentL1'], self.order_data['orderTypeL1'], self.order_data['productTypeL1'], self.order_data['quantityL1'])
-        return leg1_orderId, leg2_orderId
 
-    def closing_leg(self):
-        leg1 = self.place_order('BUY', self.order_data['instrumentL1'], self.order_data['orderTypeL1'], self.order_data['productTypeL1'], self.order_data['quantityL1'])
-        leg2 = self.place_order('BUY', self.order_data['instrumentL1'], self.order_data['orderTypeL1'], self.order_data['productTypeL1'], self.order_data['quantityL1'])
-        return leg1, leg2
+    def open_leg1(self):
+        instrumentL1 = self.order_data.get('instrumentL1')
+        orderTypeL1 = self.order_data.get('orderTypeL1')
+        productTypeL1 = self.order_data.get('productTypeL1')
+        quantityL1 = self.order_data.get('quantityL1')
+
+        if not all([instrumentL1, orderTypeL1, productTypeL1, quantityL1]):
+            print("Error: Missing order data.")
+            return None
+
+        leg1_orderId = self.place_order('SELL', instrumentL1, orderTypeL1, productTypeL1, quantityL1)
+        if leg1_orderId:
+            self.leg1 = self.order_data['instrumentL1']
+            self.leg1_status = 'open'
+        return leg1_orderId
+
+    def open_leg2(self):    
+        instrumentL2 = self.order_data.get('instrumentL2')
+        orderTypeL2 = self.order_data.get('orderTypeL2')
+        productTypeL2 = self.order_data.get('productTypeL2')
+        quantityL2 = self.order_data.get('quantityL2')
+
+        if not all([instrumentL2, orderTypeL2, productTypeL2, quantityL2]):
+            print("Error: Missing order data.")
+            return None
+
+        leg2_orderId = self.place_order('SELL', instrumentL2, orderTypeL2, productTypeL2, quantityL2)
+        if leg2_orderId:
+            self.leg2 = self.order_data['instrumentL2']
+            self.leg2_status = 'open'
+        return leg2_orderId
+
+    def closing_leg1(self):
+        instrumentL1 = self.order_data.get('instrumentL1')
+        orderTypeL1 = self.order_data.get('orderTypeL1')
+        productTypeL1 = self.order_data.get('productTypeL1')
+        quantityL1 = self.order_data.get('quantityL1')
+
+        if not all([instrumentL1, orderTypeL1, productTypeL1, quantityL1]):
+            print("Error: Missing order data.")
+            return None
+
+        leg1_orderId = self.place_order('BUY', instrumentL1, orderTypeL1, productTypeL1, quantityL1)
+        if leg1_orderId:
+            self.leg1_status = 'closed'
+        return leg1_orderId
+
+    def closing_leg2(self):
+        instrumentL2 = self.order_data.get('instrumentL2')
+        orderTypeL2 = self.order_data.get('orderTypeL2')
+        productTypeL2 = self.order_data.get('productTypeL2')
+        quantityL2 = self.order_data.get('quantityL2')
+
+        if not all([instrumentL2, orderTypeL2, productTypeL2, quantityL2]):
+            print("Error: Missing order data.")
+            return None
+
+        leg2_orderId = self.place_order('BUY', instrumentL2, orderTypeL2, productTypeL2, quantityL2)
+        if leg2_orderId:
+            self.leg2_status = 'closed'
+        return leg2_orderId
+
 
     def place_order(self, transactionType, instrument, orderType, productType, quantity):
-        print("Placing order for Leg 1")
-
         current_datetime = datetime.now().strftime("%Y%m%d%H%M%S%f") # current time in milliseconds
         uniqueOrderId = (instrument + current_datetime)[-18:] 
         
@@ -209,41 +291,126 @@ class Strategy3():
             print("An error occurred while placing order for leg:", error)
             return None
         
-    def open_new_leg(self):
-        instrument = self.order_data['instrumentL2']    
-        current_datetime = datetime.now().strftime("%Y%m%d%H%M%S%f") # current time in milliseconds
-        uniqueOrderId = (instrument + current_datetime)[-18:] 
-        new_leg = {
-            "transactionType": "SELL", 
-            "tradingSymbol": instrument, # ?
-            "exchange": "NSE",
-            "segment": "FO",
-            "orderType": self.order_data['orderTypeL2'], # ?
-            "productType": self.order_data['productType2'], # ?
-            "price": 0,
-            "quantity": self.order_data['quantityL2'], # ? 
-            "discQuantity": 0,
-            "duration": "IOC",  # IOC, DAY
-            "stopLossPrice": 0,
-            "uniqueOrderId": uniqueOrderId
-        }
-        order_newleg = Order(**new_leg)
-        print("Opening new leg")
+    def update_order_data(self, leg_number, instrument, quantity):
+        if leg_number == 1:
+            self.order_data['instrumentL1'] = instrument
+            self.order_data['quantityL1'] = quantity
+        elif leg_number == 2:
+            self.order_data['instrumentL2'] = instrument
+            self.order_data['quantityL2'] = quantity
+
+    def clear_leg_data(self, leg_number):
+        if leg_number == 1:
+            self.order_data['instrumentL1'] = None
+            self.order_data['quantityL1'] = None
+        elif leg_number == 2:
+            self.order_data['instrumentL2'] = None
+            self.order_data['quantityL2'] = None
+
+    def open_new_leg(self, instrument, quantity):
+        if self.leg1_status == 'closed':
+            self.update_order_data(1, instrument, quantity)
+            order_id = self.open_leg1()
+            if order_id:
+                self.leg1_status = 'open'
+            return order_id
+        elif self.leg2_status == 'closed':
+            self.update_order_data(2, instrument, quantity)
+            order_id = self.open_leg2()
+            if order_id:
+                self.leg2_status = 'open'
+            return order_id
+        else:
+            print("Both legs are already open. Cannot open new leg.")
+            return None
+
+    def close_leg(self, leg_number):
+        if leg_number == 1 and self.leg1_status == 'open':
+            order_id = self.closing_leg1()
+            if order_id:
+                self.leg1_status = 'closed'
+                self.clear_leg_data(1)
+            return order_id
+        elif leg_number == 2 and self.leg2_status == 'open':
+            order_id = self.closing_leg2()
+            if order_id:
+                self.leg2_status = 'closed'
+                self.clear_leg_data(2)
+            return order_id
+        else:
+            print(f"Leg {leg_number} is not open. Cannot close.")
+            return None
+
+    def get_open_leg(self):
+        if self.leg1_status == 'open':
+            return self.order_data['instrumentL1']
+        elif self.leg2_status == 'open':
+            return self.order_data['instrumentL2']
+        else:
+            return None
+
+    def get_closed_leg(self):
+        if self.leg1_status == 'closed':
+            return self.order_data['instrumentL1']
+        elif self.leg2_status == 'closed':
+            return self.order_data['instrumentL2']
+        else:
+            return None
+
+    def select_nearest_price_leg(self):
+        existing_leg = self.get_open_leg()
+        if not existing_leg:
+            print("No open leg found. Cannot select new leg.")
+            return None
+
+        existing_leg_price = get_ltp(existing_leg)
+        
+        new_leg_instruments = self.find_new_instruments()
+        if not new_leg_instruments:
+            print("No new leg instruments found.")
+            return None
+        
+        new_leg_prices = {instrument: get_ltp(instrument) for instrument in new_leg_instruments}
+
+        suitable_instruments = [
+            (instrument, price) 
+            for instrument, price in new_leg_prices.items() 
+            if price <= existing_leg_price
+        ]
+
+        if not suitable_instruments:
+            print("No suitable new leg instrument found with LTP less than or equal to the existing leg.")
+            return None
+
+        nearest_instrument, nearest_price = max(suitable_instruments, key=lambda x: x[1])
+        
+        print(f"Selected new leg instrument: {nearest_instrument} with LTP: {nearest_price}")
+        
+        return nearest_instrument, nearest_price
+           
+
+    def extract_date_from_symbol(self, symbol: str) -> datetime:
+        start_pos = len(self.instrument_initials)
+        date_str = symbol[start_pos:start_pos + 7] 
         try:
-            result_newleg = self.jainam_instance.placeOrder(order=order_newleg, clientID="*****").to_dict()
-            if result_newleg.get('status') != 0:
-                self.orderId_newleg = result_newleg['orderId']
-                return True, self.orderId_newleg
-            else:
-                print("Error placing order for new leg")
-                return False, None
-        except Exception as error:
-            print("An error occurred while placing order for new leg:", error)
-            return False, None
+            return datetime.strptime(date_str, "%d%b%y")
+        except ValueError:
+            return datetime.min 
 
-    def close_new_leg(self):    
-        print("Closing new leg")
+    def filter_symbols_by_date(self, symbols: Set[str]) -> Set[str]:
+        today = datetime.today()
+        filtered_symbols = {
+            symbol for symbol in symbols
+            if self.extract_date_from_symbol(symbol) > today
+        }
+        return filtered_symbols
 
+    def find_new_instruments(self) -> Set[str]:
+        symbols = get_matching_names(self.instrument_initials)
+        filtered_symbols = self.filter_symbols_by_date(symbols)
+        return list(filtered_symbols)
+                
+        
     # dynamic cycle
     def cycle(self, no_of_adjustments):
         print(f"Executing Cycle{5-int(no_of_adjustments)}")
@@ -282,15 +449,15 @@ class Strategy3():
     def adjustment_profit_leg(self):
         print("Adjusting profit leg")
 
-        ltpL1 = self.get_ltp(self.order_data['instrumentL1'])
-        ltpL2 = self.get_ltp(self.order_data['instrumentL2'])
+        ltpL1 = get_ltp(self.order_data['instrumentL1'])
+        ltpL2 = get_ltp(self.order_data['instrumentL2'])
 
-        if ltpL1 >= self.order_data['adjustment'] * self.entryPriceL1:
-            self.close_new_leg(self.order_data['instrumentL1'])
+        if ltpL1 >= self.order_data['adjustment'] * self.order_data['entryPriceL1']:
+            self.close_leg(self.order_data['instrumentL1'])
             self.open_new_leg(self.near_l2, self.quantity_what) #??
             return True
 
-        if ltpL2 >= self.order_data['instrumentL1'] * self.entryPriceL2:
+        if ltpL2 >= self.order_data['instrumentL1'] * self.order_data['entryPriceL2']:
             self.close_new_leg(self.order_data['instrumentL2'])
             self.open_new_leg(self.near_l1, self.quanity_what) #??
             return True
@@ -315,15 +482,47 @@ class Strategy3():
 
         return False
 
-    def get_ltp(self, instrument):
-        # will come from websocket
-        return self.ws.get_ltp(instrument)
-    
-    def get_lot_size(self, instrument):
-        # will come from .db
-        pass
-    
 
+def get_lot_size(instrument):
+    try:
+        with sqlite3.connect(db_filename) as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT DISTINCT LotSize FROM angelOne_scrip_data WHERE Symbol = ?", (instrument,))
+            result = cursor.fetchone()
+        if result:
+            lotSize = result[0]
+            logger.info(f"{instrument} lot size: {lotSize}")
+            return lotSize
+        else:
+            logger.info(f"No symbol found for token {instrument}")
+            return ""
+    except sqlite3.Error as e:
+        logger.error(f"Database error: {e}")
+        return ""
     
+def get_matching_names(symbol: str) -> Set[str]:
+    conn = sqlite3.connect(db_filename) 
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT DISTINCT Symbol FROM angelOne_scrip_data WHERE Symbol LIKE ? OR Name LIKE ?", (f'{symbol}%', f'% {symbol}%'))
+        results = set(row[0] for row in cursor.fetchall())
+        return results
+    finally:
+        conn.close()
 
+def get_ltp(instrument):
+    websocket_client = WebsocketCall()
+    success, message = websocket_client.subscribe(instrument)
+    if not success:
+        return None
     
+    ltp = websocket_client.angel_client.get_ltp(instrument)
+    if ltp:
+        stockSymbol = ltp.get('stockSymbol')
+        last_traded_price = ltp.get('last_traded_price')
+        if stockSymbol == instrument:
+            return last_traded_price
+    return None
+
+
+

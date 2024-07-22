@@ -1,14 +1,11 @@
-import sqlite3
-import os
-import time
-import json
-import pyotp
+# websocket_angelone_FnO.py
+import sqlite3, os, time, json, pyotp
 from typing import List, Dict, Any
 from SmartApi.smartWebSocketV2 import SmartWebSocketV2
 from SmartApi.smartConnect import SmartConnect
 from logzero import logger
 from datetime import datetime, timezone
-import threading
+
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'scrip_master.db')
@@ -25,6 +22,7 @@ class WebsocketLoginManager:
         self.qrValue = self.credentials.get("qr_value")
         self.auth_token = None
         self.feed_token = None
+        self.login()
 
     def load_credentials(self):
         file_path = os.path.join(self.websocket_data_dir, self.credentials_file)
@@ -79,12 +77,10 @@ class AngelWebSocketClient:
         self.auth_token = auth_token
         self.feed_token = feed_token
         self.sws = None
+        self.latest_prices = {}
         self.is_running = False
-        self.input_request_dict = {}
-        self.SUBSCRIBE_ACTION = 1
-        self.UNSUBSCRIBE_ACTION = 0
-        self.DEPTH = 4  # Assuming DEPTH mode is 4 based on the provided code
-
+        self.setup_websocket()
+      
     def setup_websocket(self):
         self.sws = SmartWebSocketV2(self.auth_token, self.api_key, self.client_code, self.feed_token)
         self.sws.on_open = self.on_open
@@ -102,7 +98,15 @@ class AngelWebSocketClient:
         logger.error(f"WebSocket error: {error}")
 
     def on_data(self, wsapp, message):
-        logger.info(f"Received data: {message}")
+        try:
+            data = json.loads(message) if isinstance(message, str) else message
+            transformed_data = transform_market_data(data)
+            self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
+        except Exception as e:
+            logger.error(f"Error processing message: {str(e)}")
+
+    def get_ltp(self, symbol):
+        return self.latest_prices.get(symbol)
 
     def connect(self):
         if not self.sws:
@@ -149,7 +153,7 @@ class AngelWebSocketClient:
         try:
             correlation_id = f"unsub_{time.time()}"
             exchange_type = self._get_exchange_type(exchange)
-            token = self._get_token_list(symbol, exchange, segment)
+            token = self._get_token_list(symbol)
             
             if not token:
                 logger.error(f"Failed to get token for {symbol}")
@@ -178,52 +182,55 @@ class AngelWebSocketClient:
         return exchange_types.get(exchange.upper(), 1) 
         
     def _get_token_list(self, symbol: str) -> List[Dict[str, List[str]]]:
-        tokens = get_matching_names_FnO(symbol)
-        print(tokens)
+        tokens = get_token_from_symbol_FnO(symbol)
+        # print(tokens)
         if not tokens:
             logger.error(f"No tokens found for symbol: {symbol}")
             return []
         return tokens
 
-def get_matching_names_FnO(symbol: str) -> List[str]:
+def get_token_from_symbol_FnO(symbol: str) -> List[str]:
     try:
         with sqlite3.connect(db_filename) as conn:
             cursor = conn.cursor()
             cursor.execute("SELECT DISTINCT Token FROM angelOne_scrip_data WHERE Symbol LIKE ?", (f'{symbol}%',))
             results = [row[0] for row in cursor.fetchall()]
-        logger.info(f"Found tokens for {symbol}: {results}")
+        # logger.info(f"Found tokens for {symbol}: {results}")
         return results
     except sqlite3.Error as e:
         logger.error(f"Database error: {e}")
         return []
     
-def get_symbol_from_token(token, exchange_type):
-    exchange_map = {1: "NSE", 2: "BSE", 4: "NFO", 6: "CDS", 7: "MCX", 13: "NCDEX"}
-    exchange = exchange_map.get(exchange_type, "Unknown")
-    
-    conn = sqlite3.connect(db_filename)
-    cursor = conn.cursor()
+def get_symbol_from_token_fno(token: str) -> str:
     try:
-        cursor.execute("SELECT Symbol FROM angelOne_scrip_data WHERE Token = ? AND Segment = ?", (token, exchange))
-        row = cursor.fetchone()
-        if row:
-            symbol = row[0]
-            if symbol.endswith('-EQ'):
-                symbol = symbol[:-3]  # Remove '-EQ' suffix
+        with sqlite3.connect(db_filename) as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT DISTINCT Symbol FROM angelOne_scrip_data WHERE Token = ?", (token,))
+            result = cursor.fetchone()
+        if result:
+            symbol = result[0]
+            # logger.info(f"Found symbol for token {token}: {symbol}")
             return symbol
         else:
-            return "Unknown"
-    except Exception as e:
-        logger.error(f"Error fetching symbol from database: {str(e)}")
-        return "Unknown"
-    finally:
-        conn.close()
+            logger.info(f"No symbol found for token {token}")
+            return ""
+    except sqlite3.Error as e:
+        logger.error(f"Database error: {e}")
+        return ""
 
 def transform_market_data(data):
-    exchange_map = {1: "NSE", 2: "BSE", 4: "NFO", 6: "CDS", 7: "MCX", 13: "NCDEX"}
+    exchange_map = {
+            "NSE": 1,
+            "NFO": 2,
+            "BSE": 3,
+            "BFO": 4,
+            "MCX": 5,
+            "NCX": 7,
+            "CDS": 13
+        }
     exchange = exchange_map.get(data['exchange_type'], "Unknown")
     
-    symbol = get_symbol_from_token(data['token'], data['exchange_type'])
+    symbol = get_symbol_from_token_fno(data['token'])
 
     transformed_data = {
         "subscription_mode": data['subscription_mode'],
@@ -236,54 +243,3 @@ def transform_market_data(data):
     }
     
     return transformed_data
-
-def on_market_data(message):
-    try:
-        transformed_message = transform_market_data(message)
-        socketio.emit('market_data', transformed_message, namespace='/')
-        logger.info(f"Emitted transformed market data: {transformed_message}")
-    except Exception as e:
-        logger.error(f"Error transforming market data: {str(e)}")
-
-class WebSocketManager:
-    def __init__(self):
-        self.login_manager = WebsocketLoginManager()
-        self.angel_client = None
-        self.shutdown_event = threading.Event()
-
-    def start(self):
-        if not self.login_manager.login():
-            logger.error("Failed to login. Exiting.")
-            return
-
-        self.angel_client = AngelWebSocketClient(
-            api_key=self.login_manager.apiKey,
-            client_code=self.login_manager.client_code,
-            auth_token=self.login_manager.auth_token,
-            feed_token=self.login_manager.feed_token,
-        )
-        self.angel_client.connect()
-        logger.info("AngelOne WebSocket connected successfully")
-
-        try:
-            while not self.shutdown_event.is_set():
-                self.shutdown_event.wait(1)
-        except KeyboardInterrupt:
-            logger.info("Received interrupt. Shutting down...")
-        finally:
-            self.stop()
-
-    def stop(self):
-        self.shutdown_event.set()
-        if self.angel_client:
-            self.angel_client.disconnect()
-        logger.info("WebSocket manager stopped")
-
-if __name__ == '__main__':
-    manager = WebSocketManager()
-    try:
-        manager.start()
-    except Exception as e:
-        logger.error(f"An error occurred: {e}")
-    finally:
-        manager.stop()
