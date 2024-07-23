@@ -443,32 +443,46 @@ class Strategy():
         adjustments = 0
 
         while true_count < max_true_count:
+            # Check if current time has reached or passed the exit time
+            if datetime.now() >= self.order_data['exitTime']:
+                print("Exit time reached. Closing all positions and exiting cycle.")
+                self.close_all_positions()
+                return
+
             adjustments += 1
             print(f"adjustment - {adjustments}")
             if self.adjustment_profit_leg():
                 true_count += 1
                 print(f"Adjustment successful. True count: {true_count}")
                 if true_count >= max_true_count:
-                    print(f"Reached {max_true_count} successful adjustments. Exiting cycle.")
+                    print(f"Reached {max_true_count} successful adjustments. Moving to loss leg adjustments.")
                     break
             else:
                 print("Adjustment not needed or unsuccessful.")
-            # Optional: to prevent infinite loop
-            # if adjustments >= 1000:  # run in test
-            #     print("Reached maximum allowed iterations. Exiting cycle.")
-            #     break
+
         print(f"Cycle 1 completed. Total successful adjustments: {true_count}")
         
         while True:
+            if datetime.now() >= self.order_data['exitTime']:
+                print("Exit time reached. Closing all positions and exiting cycle.")
+                self.close_all_positions()
+                return
+
             if self.adjustment_loss_leg():
                 print("Adjustment successful.")
                 break
             else:
                 print("Adjustment not needed or unsuccessful.")
-         
-            if adjustments >= 1000: # run in test
-                print("Reached maximum allowed iterations. Exiting cycle.")
-                break
+
+        print("Cycle completed. Closing all positions.")
+        self.close_all_positions()
+
+    def close_all_positions(self):
+        if self.leg1_status == 'open':
+            self.close_leg(1)
+        if self.leg2_status == 'open':
+            self.close_leg(2)
+        print("All positions closed.")
 
     # adjustment methods
     def adjustment_profit_leg(self):
