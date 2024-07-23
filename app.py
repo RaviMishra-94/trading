@@ -319,16 +319,40 @@ def cancel_order(request_data):
     
 ## above routes not to be used
 
+# def run_strategy_in_thread(data):
+#     strategy = Strategy(data)
+#     strategy.run_strategy()
+
+# @app.route('/jainam/start-strategy', methods=['POST'])
+# def start_strategy():
+#     data = request.json
+#     print(data)
+#     # thread = Thread(target=run_strategy_in_thread, args=(data,))
+#     # thread.start()
+#     return jsonify({'status': 'Strategy started successfully'})
+
 def run_strategy_in_thread(data):
-    strategy = Strategy(data)
-    strategy.run_strategy()
+    try:
+        strategy = Strategy()  
+
+        strategy.get_order_from_frontend(data, user_email=data.get('useremail', 'test@gmail.com'))
+        strategy.start(data)
+    except Exception as e:
+        print(f"Error in strategy execution: {str(e)}")
 
 @app.route('/jainam/start-strategy', methods=['POST'])
 def start_strategy():
     data = request.json
-    print(data)
-    thread = Thread(target=run_strategy_in_thread, args=(data,))
-    thread.start()
+    print("Received data:", data)
+
+    required_fields = ['entryTime', 'exitTime', 'adjustment', 'adjustmentCycle', 'maxLoss', 'target', 'leg1', 'leg2']
+    for field in required_fields:
+        if field not in data:
+            return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
+
+    # thread = Thread(target=run_strategy_in_thread, args=(data,))
+    # thread.start()
+
     return jsonify({'status': 'Strategy started successfully'})
 
 if __name__ == '__main__':

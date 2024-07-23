@@ -8,7 +8,7 @@ class DbManager:
     placed_orders_collection = db['placed_orders']
 
     @classmethod
-    def save_frontend_order(cls, order_data, leg1_data, leg2_data, entryPriceL1, entryPriceL2, user_email):
+    def save_frontend_order(cls, order_data, leg1_data, leg2_data, user_email):
 
         order_document = {
             "_id": {

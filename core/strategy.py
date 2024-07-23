@@ -108,7 +108,7 @@ class Strategy():
     def get_order_from_frontend(self, frontend_order, user_email):
         # Common
         entryTime = datetime.strptime(frontend_order['entryTime'], "%Y-%m-%dT%H:%M:%S")
-        adjustement = int(frontend_order['adjustement'][:-1])  # 1.5x, 2.0x, 2.5x, 3.0x
+        adjustement = float(frontend_order['adjustment'][:-1])  # 1.5x, 2.0x, 2.5x, 3.0x
         adjustmentCycle = frontend_order['adjustmentCycle']
         maxLoss = frontend_order['maxLoss']
         target = frontend_order['target']
@@ -120,7 +120,7 @@ class Strategy():
         orderTypeL1 = frontend_order['leg1']['orderType']
         productTypeL1 = frontend_order['leg1']['orderType2'] 
         instrumentL1_lot_size = get_lot_size(instrumentL1)   
-        lotsL1 = frontend_order['leg1']['lots']
+        lotsL1 = int(frontend_order['leg1']['lots'])
         quantityL1 = lotsL1 * instrumentL1_lot_size
 
         # Leg 2
@@ -129,7 +129,7 @@ class Strategy():
         orderTypeL2 = frontend_order['leg2']['orderType']
         productTypeL2 = frontend_order['leg2']['orderType2']
         instrumentL2_lot_size = get_lot_size(instrumentL2)
-        lotsL2 = frontend_order['leg2']['lots']
+        lotsL2 = int(frontend_order['leg2']['lots'])
         quantityL2 = lotsL2 * instrumentL2_lot_size
 
         initial_alphaL1 = self.get_initial_alpha(instrumentL1)
@@ -145,22 +145,22 @@ class Strategy():
             'maxLoss': maxLoss,
             'target': target,
             'exitTime': exitTime,
+            'entryPriceL1': entryPriceL1,
+            'entryPriceL2': entryPriceL2
         }
 
         self.leg1_data = {
             'instrument': instrumentL1,
             'orderType': orderTypeL1,
             'productType': productTypeL1,
-            'quantity': quantityL1,
-            'entryPrice': entryPriceL1
+            'quantity': quantityL1
         }
 
         self.leg2_data = {
             'instrument': instrumentL2,
             'orderType': orderTypeL2,
             'productType': productTypeL2,
-            'quantity': quantityL2,
-            'entryPrice': entryPriceL2
+            'quantity': quantityL2
         }
 
         self.user_email = user_email
@@ -189,12 +189,17 @@ class Strategy():
             return
 
         print("Starting strategy")
-        openL1 = self.open_leg1()
-        openL2 = self.open_leg2()
 
-        if openL1 is None: 
-            print("Error opening legs. Exiting.")
+        if not self.leg1_data or not self.leg2_data:
+            print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
             return
+        
+        openL1 = self.open_leg1()
+        if openL1 is None: 
+            print("Error opening leg 1. Exiting.")
+            return
+        
+        openL2 = self.open_leg2()
         if openL2 is None:  
             print("Error opening legs. Exiting.")
             return
@@ -214,13 +219,13 @@ class Strategy():
         
         order_data = {
             "transactionType": transactionType,
-            "tradingSymbol": instrument,
+            "tradingSymbol": convert_instrument_format(instrument),
             "exchange": "NSE",
             "segment": "FO",
             "orderType": orderType,
             "productType": productType,
             "price": 0,
-            "quantity": quantity,
+            "quantity": int(quantity),
             "discQuantity": 0,
             "duration": "IOC",  # IOC, DAY
             "stopLossPrice": 0,
@@ -231,8 +236,9 @@ class Strategy():
         try:
             result = self.jainam_instance.placeOrder(order=order, clientID="*****").to_dict()
             if result.get('status') != 0:
-                entryPrice = get_ltp(instrument)
-                orderId = result['orderId']
+                # entryPrice = get_ltp(instrument)
+                orderId = result.get('orderId')
+                entryPrice = self.entry_price(orderId)
                 return orderId, entryPrice
             else:
                 print("Error placing order for leg")
@@ -240,11 +246,25 @@ class Strategy():
         except Exception as error:
             print("An error occurred while placing order for leg:", error)
             return None, None
-
+        
+        
+    def entry_price(self, orderId):  
+        order_status = self.jainam_instance.getOrderStatus()
+        order_status = order_status.to_dict()
+        order_book = order_status.get('orderBook', [])
+        for order in order_book:
+            if order.get('orderId') == orderId:
+                status = order.get('orderStatus', '').lower()
+                if status in ['filled', 'ordered', 'success']:
+                    entry_price = order.get('averagePrice')
+                    return entry_price
+        
+    
     def open_leg1(self):
-        if not all(self.leg1_data.values()):
+        if not self.leg1_data:
             print("Error: Missing leg1 data.")
             return None
+        print(self.leg1_data)
 
         leg1_orderId, leg1_entry_price = self.place_order('SELL', **self.leg1_data)
         if leg1_orderId:
@@ -276,9 +296,10 @@ class Strategy():
 
 
     def open_leg2(self):
-        if not all(self.leg2_data.values()):
+        if not self.leg2_data:
             print("Error: Missing leg2 data.")
             return None
+        print(self.leg2_data)
 
         leg2_orderId, Leg2_entry_price = self.place_order('SELL', **self.leg2_data)
         if leg2_orderId:
@@ -570,6 +591,26 @@ def get_ltp(instrument):
         if stockSymbol == instrument:
             return last_traded_price
     return None
+
+
+def convert_instrument_format(instrument):
+        month_map = {
+            'JAN': '1', 'FEB': '2', 'MAR': '3', 'APR': '4',
+            'MAY': '5', 'JUN': '6', 'JUL': '7', 'AUG': '8',
+            'SEP': '9', 'OCT': '10', 'NOV': '11', 'DEC': '12'
+        }
+
+        symbol = instrument[:9]  
+        year = instrument[9:11]  
+        month = instrument[11:14]  
+        day = instrument[14:16]  
+        strike_price = instrument[16:-2]  
+        option_type = instrument[-2:] 
+
+        month_num = month_map[month.upper()]
+        new_format = f"{symbol}{year}{month_num}{day}{strike_price}{option_type}"
+
+        return new_format
 
 
 
