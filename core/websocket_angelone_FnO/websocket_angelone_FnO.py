@@ -101,6 +101,7 @@ class AngelWebSocketClient:
         try:
             data = json.loads(message) if isinstance(message, str) else message
             transformed_data = transform_market_data(data)
+            # logger.info(f"Received data: {transformed_data}")
             self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
         except Exception as e:
             logger.error(f"Error processing message: {str(e)}")

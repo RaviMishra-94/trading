@@ -1,7 +1,7 @@
 # strategy3.py
 from .xts.xts import XTS, Order
 from datetime import datetime, timedelta
-import json, os, sqlite3, re
+import json, os, sqlite3, re, time, calendar
 from logzero import logger
 from typing import Set
 from .websocket_angelone_FnO.websocket_call import WebsocketCall
@@ -174,19 +174,31 @@ class Strategy():
 
         if not success:
             print(f"Failed to save order data: {message}")
+        print(self.order_data, self.leg1_data, self.leg2_data)
 
 
     def get_initial_alpha(self, instrument):
-            match = re.match(r"^[A-Za-z]+", instrument)
-            match = match.group(0) if match else ""
-            self.instrument_initials = match
-            return match
+        match = re.match(r"^[A-Za-z]+", instrument)
+        match = match.group(0) if match else ""
+        self.instrument_initials = match
+        print(f"Initial alphabets of the instrument: {match}")
+        return match
 
-    # starts the strategy
+
     def start(self, frontend_order):
         if any(credential is None for credential in [self.token, self.apiKey, self.secretKey]):
             print("Check login credentials.")
             return
+
+        print("Preparing to start strategy")
+
+        self.get_order_from_frontend(frontend_order, self.user_email)
+        entry_time = self.order_data['entryTime']
+
+        while datetime.now() < entry_time:
+            time_left = entry_time - datetime.now()
+            print(f"Waiting to start. Time left: {time_left}")
+            time.sleep(1)  
 
         print("Starting strategy")
 
@@ -204,7 +216,6 @@ class Strategy():
             print("Error opening legs. Exiting.")
             return
         
-        self.get_order_from_frontend(frontend_order)
         if self.order_data['adjustmentCycle'] == 'Cycle 1':
             self.cycle(4)
         elif self.order_data['adjustmentCycle'] == 'Cycle 2':
@@ -219,11 +230,11 @@ class Strategy():
         
         order_data = {
             "transactionType": transactionType,
-            "tradingSymbol": convert_instrument_format(instrument),
+            "tradingSymbol": convert_instrument_format(instrument), # for now works only for weekly expiry
             "exchange": "NSE",
             "segment": "FO",
             "orderType": orderType,
-            "productType": productType,
+            "productType": "NRML" if productType == "NORMAL" else productType,
             "price": 0,
             "quantity": int(quantity),
             "discQuantity": 0,
@@ -235,10 +246,12 @@ class Strategy():
 
         try:
             result = self.jainam_instance.placeOrder(order=order, clientID="*****").to_dict()
-            if result.get('status') != 0:
+            print(result)
+            if result.get('status') == 0:
                 # entryPrice = get_ltp(instrument)
                 orderId = result.get('orderId')
                 entryPrice = self.entry_price(orderId)
+                print(f"Order placed for leg with ID: {orderId} and entry price: {entryPrice}")
                 return orderId, entryPrice
             else:
                 print("Error placing order for leg")
@@ -409,13 +422,24 @@ class Strategy():
             return None
 
         existing_leg_price = get_ltp(existing_leg)
+        current_option_type = 'CE' if 'CE' in existing_leg else 'PE'
+        opposite_option_type = 'PE' if current_option_type == 'CE' else 'CE'
         
         new_leg_instruments = self.find_new_instruments()
         if not new_leg_instruments:
             print("No new leg instruments found.")
             return None
         
-        new_leg_prices = {instrument: get_ltp(instrument) for instrument in new_leg_instruments}
+        opposite_type_instruments = [
+            instrument for instrument in new_leg_instruments
+            if opposite_option_type in instrument
+        ]
+        
+        if not opposite_type_instruments:
+            print(f"No instruments found with {opposite_option_type} option type.")
+            return None
+        
+        new_leg_prices = {instrument: get_ltp(instrument) for instrument in opposite_type_instruments}
 
         suitable_instruments = [
             (instrument, price) 
@@ -424,7 +448,7 @@ class Strategy():
         ]
 
         if not suitable_instruments:
-            print("No suitable new leg instrument found with LTP less than or equal to the existing leg.")
+            print(f"No suitable new leg instrument found with LTP less than or equal to the existing leg.")
             return None
 
         nearest_instrument, nearest_price = max(suitable_instruments, key=lambda x: x[1])
@@ -593,24 +617,84 @@ def get_ltp(instrument):
     return None
 
 
-def convert_instrument_format(instrument):
-        month_map = {
-            'JAN': '1', 'FEB': '2', 'MAR': '3', 'APR': '4',
-            'MAY': '5', 'JUN': '6', 'JUL': '7', 'AUG': '8',
-            'SEP': '9', 'OCT': '10', 'NOV': '11', 'DEC': '12'
-        }
+# def convert_instrument_format(instrument): # for now works only for weekly expiry
+#     month_map = {
+#         'JAN': '1', 'FEB': '2', 'MAR': '3', 'APR': '4',
+#         'MAY': '5', 'JUN': '6', 'JUL': '7', 'AUG': '8',
+#         'SEP': '9', 'OCT': '10', 'NOV': '11', 'DEC': '12'
+#     }
 
-        symbol = instrument[:9]  
-        year = instrument[9:11]  
-        month = instrument[11:14]  
-        day = instrument[14:16]  
-        strike_price = instrument[16:-2]  
-        option_type = instrument[-2:] 
+#     date_pattern = r'(\d{2})([A-Z]{3})(\d{2})'
+#     match = re.search(date_pattern, instrument)
 
-        month_num = month_map[month.upper()]
+#     if not match:
+#         raise ValueError(f"Could not find date pattern in instrument: {instrument}")
+
+#     day, month, year = match.groups()
+
+#     date_start = instrument.index(match.group())
+    
+#     symbol = instrument[:date_start]
+#     strike_price_and_type = instrument[date_start + 7:]  
+    
+#     option_type = strike_price_and_type[-2:]
+#     strike_price = strike_price_and_type[:-2]
+
+#     month_num = month_map[month.upper()]
+#     new_format = f"{symbol}{year}{month_num}{day}{strike_price}{option_type}"
+#     print(new_format)
+
+#     return new_format
+
+
+def convert_instrument_format(instrument): 
+    month_map = {
+        'JAN': '1', 'FEB': '2', 'MAR': '3', 'APR': '4',
+        'MAY': '5', 'JUN': '6', 'JUL': '7', 'AUG': '8',
+        'SEP': '9', 'OCT': '10', 'NOV': '11', 'DEC': '12'
+    }
+
+    last_expiry_days = {
+        'BANKNIFTY': 'wednesday',
+        'NIFTY': 'thursday',
+        'FINNIFTY': 'tuesday',
+        'SENSEX': 'friday',
+        'default': 'thursday'
+    }
+
+    def get_last_expiry_date(year, month, day_name):
+        last_day = datetime(year, month + 1, 1) - timedelta(days=1)
+        while last_day.strftime('%A').lower() != day_name:
+            last_day -= timedelta(days=1)
+        return last_day
+
+    date_pattern = r'(\d{2})([A-Z]{3})(\d{2})'
+    match = re.search(date_pattern, instrument)
+
+    if not match:
+        raise ValueError(f"Could not find date pattern in instrument: {instrument}")
+
+    day, month, year = match.groups()
+    date_start = instrument.index(match.group())
+    symbol = instrument[:date_start]
+    strike_price_and_type = instrument[date_start + 7:]
+    
+    option_type = strike_price_and_type[-2:]
+    strike_price = strike_price_and_type[:-2]
+
+    month_num = int(month_map[month.upper()])
+    year_num = int('20' + year)
+    day_num = int(day)
+
+    last_expiry_day_name = last_expiry_days.get(symbol, last_expiry_days['default'])
+    last_expiry_date = get_last_expiry_date(year_num, month_num, last_expiry_day_name)
+    
+    if datetime(year_num, month_num, day_num) == last_expiry_date:
+        new_format = f"{symbol}{year}{month.upper()}{strike_price}{option_type}"
+    else:
         new_format = f"{symbol}{year}{month_num}{day}{strike_price}{option_type}"
 
-        return new_format
+    print(new_format)
 
-
+    return new_format
 
