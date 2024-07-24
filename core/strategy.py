@@ -1,11 +1,11 @@
-# strategy3.py
+# strategy.py
 from .xts.xts import XTS, Order
 from datetime import datetime, timedelta
-import json, os, sqlite3, re, time, calendar
+import json, os, sqlite3, re, time
 from logzero import logger
 from typing import Set
-from .websocket_angelone_FnO.websocket_call import WebsocketCall
 from .common.db_manager import DbManager
+from .websocket_angelone_FnO.websocket_angelone_FnO import AngelWebSocketClient, WebsocketLoginManager, data_queue
 
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -13,7 +13,8 @@ db_filename = os.path.join(script_dir, 'websocket_angelone_FnO', 'scrip_master.d
 
 class Strategy():
     def __init__(self, instrument_initials=None ) :
-        # self.ws = AngelWebSocketClient()
+        self.login_manager = WebsocketLoginManager()
+        self.ws_client = AngelWebSocketClient(self.login_manager)
         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
         self.credentials_dir = os.path.join(self.root_dir, 'credentials')
         self.session_file = os.path.join(self.credentials_dir, 'session.json')
@@ -37,6 +38,34 @@ class Strategy():
         self.load_credentials()
         self.load_session()
         self.login()
+
+    def get_ltp(self, instrument):
+        success = self.ws_client.subscribe(instrument, "NFO", "OPTIONS", 1)
+        if not success:
+            return None
+
+        start_time = time.time()
+        while time.time() - start_time < 0.1: 
+            if not data_queue.empty():
+                transformed_data = data_queue.get()
+                if transformed_data['stockSymbol'] == instrument:
+                    return transformed_data['last_traded_price']
+            time.sleep(0.01)  
+        
+        logger.error(f"LTP for {instrument} not found within the timeout period.")
+        return None
+
+    def initialize_websocket(self):
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                self.ws_client.connect()
+                print("WebSocket connected successfully")
+                break
+            except Exception as e:
+                print(f"WebSocket connection attempt {attempt + 1} failed: {str(e)}")
+                if attempt == max_retries - 1:
+                    print("Failed to connect to WebSocket after maximum retries")
 
     # load credentials from the credentials file
     def load_credentials(self):
@@ -116,7 +145,7 @@ class Strategy():
         
         # Leg 1
         instrumentL1 = frontend_order['leg1']['instrument']
-        entryPriceL1 = get_ltp(instrumentL1)
+        entryPriceL1 = self.get_ltp(instrumentL1)
         orderTypeL1 = frontend_order['leg1']['orderType']
         productTypeL1 = frontend_order['leg1']['orderType2'] 
         instrumentL1_lot_size = get_lot_size(instrumentL1)   
@@ -125,7 +154,7 @@ class Strategy():
 
         # Leg 2
         instrumentL2 = frontend_order['leg2']['instrument']
-        entryPriceL2 = get_ltp(instrumentL2)
+        entryPriceL2 = self.get_ltp(instrumentL2)
         orderTypeL2 = frontend_order['leg2']['orderType']
         productTypeL2 = frontend_order['leg2']['orderType2']
         instrumentL2_lot_size = get_lot_size(instrumentL2)
@@ -421,7 +450,7 @@ class Strategy():
             print("No open leg found. Cannot select new leg.")
             return None
 
-        existing_leg_price = get_ltp(existing_leg)
+        existing_leg_price = self.get_ltp(existing_leg)
         current_option_type = 'CE' if 'CE' in existing_leg else 'PE'
         opposite_option_type = 'PE' if current_option_type == 'CE' else 'CE'
         
@@ -439,7 +468,7 @@ class Strategy():
             print(f"No instruments found with {opposite_option_type} option type.")
             return None
         
-        new_leg_prices = {instrument: get_ltp(instrument) for instrument in opposite_type_instruments}
+        new_leg_prices = {instrument: self.get_ltp(instrument) for instrument in opposite_type_instruments}
 
         suitable_instruments = [
             (instrument, price) 
@@ -533,8 +562,8 @@ class Strategy():
     def adjustment_profit_leg(self):
         print("Adjusting profit leg")
 
-        ltpL1 = get_ltp(self.leg1_data['instrument'])
-        ltpL2 = get_ltp(self.leg2_data['instrument'])
+        ltpL1 = self.get_ltp(self.leg1_data['instrument'])
+        ltpL2 = self.get_ltp(self.leg2_data['instrument'])
 
         if ltpL1 >= self.order_data['adjustement'] * self.leg1_data['entryPrice']:
             self.close_leg(1)
@@ -555,8 +584,8 @@ class Strategy():
     def adjustment_loss_leg(self):
         print("Adjusting loss leg")
     
-        ltpL1 = get_ltp(self.leg1_data['instrument'])
-        ltpL2 = get_ltp(self.leg2_data['instrument'])
+        ltpL1 = self.get_ltp(self.leg1_data['instrument'])
+        ltpL2 = self.get_ltp(self.leg2_data['instrument'])
 
         if ltpL1 <= self.order_data['adjustement'] * self.leg1_data['entryPrice']:
             self.close_leg(1)
@@ -573,6 +602,8 @@ class Strategy():
             return True
 
         return False
+    
+    
 
 
 def get_lot_size(instrument):
@@ -602,21 +633,11 @@ def get_matching_names(symbol: str) -> Set[str]:
     finally:
         conn.close()
 
-def get_ltp(instrument):
-    websocket_client = WebsocketCall()
-    success, message = websocket_client.subscribe(instrument)
-    if not success:
-        return None
+
+
+
     
-    ltp = websocket_client.angel_client.get_ltp(instrument)
-    if ltp:
-        stockSymbol = ltp.get('stockSymbol')
-        last_traded_price = ltp.get('last_traded_price')
-        if stockSymbol == instrument:
-            return last_traded_price
-    return None
-
-
+#     return globals.ws_client.get_ltp(instrument)
 # def convert_instrument_format(instrument): # for now works only for weekly expiry
 #     month_map = {
 #         'JAN': '1', 'FEB': '2', 'MAR': '3', 'APR': '4',

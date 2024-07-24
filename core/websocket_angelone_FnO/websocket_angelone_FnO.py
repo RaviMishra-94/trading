@@ -1,11 +1,18 @@
 # websocket_angelone_FnO.py
-import sqlite3, os, time, json, pyotp
-from typing import List, Dict, Any
+
+import sqlite3
+import os
+import time
+import json
+import pyotp
+from typing import List, Dict
 from SmartApi.smartWebSocketV2 import SmartWebSocketV2
 from SmartApi.smartConnect import SmartConnect
 from logzero import logger
 from datetime import datetime, timezone
+from queue import Queue
 
+data_queue = Queue()
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'scrip_master.db')
@@ -71,13 +78,14 @@ class WebsocketLoginManager:
             return False
 
 class AngelWebSocketClient:
-    def __init__(self, api_key, client_code, auth_token, feed_token):
-        self.api_key = api_key
-        self.client_code = client_code
-        self.auth_token = auth_token
-        self.feed_token = feed_token
+    def __init__(self, login_manager: WebsocketLoginManager):
+        self.login_manager = login_manager
+        self.login_manager.login()
+        self.api_key = login_manager.apiKey
+        self.client_code = login_manager.client_code
+        self.auth_token = login_manager.auth_token
+        self.feed_token = login_manager.feed_token
         self.sws = None
-        self.latest_prices = {}
         self.is_running = False
         self.setup_websocket()
       
@@ -101,13 +109,11 @@ class AngelWebSocketClient:
         try:
             data = json.loads(message) if isinstance(message, str) else message
             transformed_data = transform_market_data(data)
-            # logger.info(f"Received data: {transformed_data}")
-            self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
+            logger.info(f"Received data: {transformed_data}")
+            # Put the transformed data into the shared queue
+            data_queue.put(transformed_data)
         except Exception as e:
             logger.error(f"Error processing message: {str(e)}")
-
-    def get_ltp(self, symbol):
-        return self.latest_prices.get(symbol)
 
     def connect(self):
         if not self.sws:
@@ -122,9 +128,10 @@ class AngelWebSocketClient:
         logger.info("AngelWebSocketClient disconnected")
 
     def subscribe(self, symbol: str, exchange: str, segment: str, mode: int = 1) -> bool:
-        if not self.sws:
-            logger.error("WebSocket not initialized")
-            return False
+        if not self.sws or not self.is_running:
+            logger.info("WebSocket not connected. Connecting now...")
+            self.connect()
+            time.sleep(2)  
 
         try:
             correlation_id = f"sub_{time.time()}"
@@ -136,7 +143,7 @@ class AngelWebSocketClient:
                 return False
 
             token_list = [{"exchangeType": exchange_type, "tokens": token}]
-            print(token_list)
+            # logger.debug(f"Subscription token list: {token_list}")
 
             self.sws.subscribe(correlation_id, mode, token_list)
             
@@ -184,7 +191,6 @@ class AngelWebSocketClient:
         
     def _get_token_list(self, symbol: str) -> List[Dict[str, List[str]]]:
         tokens = get_token_from_symbol_FnO(symbol)
-        # print(tokens)
         if not tokens:
             logger.error(f"No tokens found for symbol: {symbol}")
             return []
@@ -196,7 +202,6 @@ def get_token_from_symbol_FnO(symbol: str) -> List[str]:
             cursor = conn.cursor()
             cursor.execute("SELECT DISTINCT Token FROM angelOne_scrip_data WHERE Symbol LIKE ?", (f'{symbol}%',))
             results = [row[0] for row in cursor.fetchall()]
-        # logger.info(f"Found tokens for {symbol}: {results}")
         return results
     except sqlite3.Error as e:
         logger.error(f"Database error: {e}")
@@ -210,7 +215,6 @@ def get_symbol_from_token_fno(token: str) -> str:
             result = cursor.fetchone()
         if result:
             symbol = result[0]
-            # logger.info(f"Found symbol for token {token}: {symbol}")
             return symbol
         else:
             logger.info(f"No symbol found for token {token}")
@@ -221,14 +225,14 @@ def get_symbol_from_token_fno(token: str) -> str:
 
 def transform_market_data(data):
     exchange_map = {
-            "NSE": 1,
-            "NFO": 2,
-            "BSE": 3,
-            "BFO": 4,
-            "MCX": 5,
-            "NCX": 7,
-            "CDS": 13
-        }
+        "NSE": 1,
+        "NFO": 2,
+        "BSE": 3,
+        "BFO": 4,
+        "MCX": 5,
+        "NCX": 7,
+        "CDS": 13
+    }
     exchange = exchange_map.get(data['exchange_type'], "Unknown")
     
     symbol = get_symbol_from_token_fno(data['token'])

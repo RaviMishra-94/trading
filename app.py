@@ -5,11 +5,10 @@ from bson.objectid import ObjectId
 import os, requests
 from urllib.parse import urlencode
 from datetime import timedelta
-from core.common.decorators import extract_keys
-from core.xts.xts import XTS, Order
 from core.strategy import Strategy
-# from core.strategy2 import Strategy
 from threading import Thread
+import threading
+from core.websocket_angelone_FnO.websocket_angelone_FnO import WebsocketLoginManager, AngelWebSocketClient
 
 
 app = Flask(__name__)
@@ -179,12 +178,11 @@ def prepare_token_request(url, code=None, **kwargs):
     body = urlencode(params)
     return url, headers, body
 
-
+strategy = Strategy()  
 
 def run_strategy_in_thread(data):
     try:
-        strategy = Strategy()  
-
+        
         strategy.get_order_from_frontend(data, user_email=data.get('useremail', 'test@gmail.com'))
         strategy.start(data)
     except Exception as e:
@@ -205,5 +203,63 @@ def start_strategy():
 
     return jsonify({'status': 'Strategy started successfully'})
 
+@app.route('/subscribe', methods=['POST'])
+def subscribe():
+    if not strategy.ws_client:
+        return jsonify({"error": "WebSocket client not initialized"}), 500
+
+    data = request.json
+    symbol = data.get('symbol')
+    exchange = data.get('exchange')
+    segment = data.get('segment')
+    mode = data.get('mode', 1)
+
+    if not all([symbol, exchange, segment]):
+        return jsonify({"error": "Missing required parameters"}), 400
+
+    if strategy.ws_client.subscribe(symbol, exchange, segment, mode):
+        return jsonify({"message": f"Subscribed to {symbol} on {exchange} ({segment})"}), 200
+    else:
+        return jsonify({"error": "Subscription failed"}), 500
+
+@app.route('/unsubscribe', methods=['POST'])
+def unsubscribe():
+    if not strategy.ws_client:
+        return jsonify({"error": "WebSocket client not initialized"}), 500
+
+    data = request.json
+    symbol = data.get('symbol')
+    exchange = data.get('exchange')
+    segment = data.get('segment')
+    mode = data.get('mode', 1)
+
+    if not all([symbol, exchange, segment]):
+        return jsonify({"error": "Missing required parameters"}), 400
+
+    if strategy.ws_client.unsubscribe(symbol, exchange, segment, mode):
+        return jsonify({"message": f"Unsubscribed from {symbol} on {exchange} ({segment})"}), 200
+    else:
+        return jsonify({"error": "Unsubscription failed"}), 500
+    
+def start_websocket_client():
+    strategy.initialize_websocket()
+
+@app.route('/get-ltp', methods=['POST'])   # TEST
+def get_ltp():
+    data = request.json
+    symbol = data.get('symbol')
+   
+    ltp = strategy.get_ltp(symbol)
+    return jsonify({"ltp": ltp})
+
 if __name__ == '__main__':
-    app.run(debug=True)
+    flask_thread = threading.Thread(target=app.run, kwargs={'port': 5000})
+    flask_thread.start()
+
+    start_websocket_client()
+    
+    try:
+        while True:
+            pass
+    except KeyboardInterrupt:
+        print("Shutting down...")
