@@ -250,28 +250,40 @@ class Strategy():
             return
         
         openL1 = self.open_leg1()
-        status1 = self.check_order_status(openL1)
-        if status1 is False:
-            print("First attempt to open leg 1 failed. Retrying...")
-            openL1 = self.open_leg1()
-            status1 = self.check_order_status(openL1)
+        time.sleep(0.5)
+        status1 = self.check_leg_status(openL1)
+        print(status1)
+
+        # if status1 is False: # retry opening leg 1
+        #     print("First attempt to open leg 1 failed. Retrying...")
+        #     openL1, leg_no = self.open_leg1()
+        #     time.sleep(0.5)
+        #     status1 = self.check_leg_status(openL1)
 
         openL2 = self.open_leg2()
-        status2 = self.check_order_status(openL2)
-        if status2 is False:
-            print("First attempt to open leg 2 failed. Retrying...")
-            openL2 = self.open_leg2()
-            status2 = self.check_order_status(openL2)
+        time.sleep(0.5)
+        status2 = self.check_leg_status(openL2)
+        print(status2)
+
+        # if status2 is False: # retry opening leg 2
+        #     print("First attempt to open leg 2 failed. Retrying...")
+        #     openL2, leg_no = self.open_leg2()
+        #     time.sleep(0.5)
+        #     status2 = self.check_leg_status(openL2)
 
         if status1 is True and status2 is True:
             print("Both legs opened successfully.")
         else:
             if status1 is False and status2 is False:
-                print("Error opening both legs after retry.")
+                print("Error opening both legs")
             elif status1 is False:
-                print("Error opening leg 1 after retry.")
-            else:  # openL2 is None
-                print("Error opening leg 2 after retry.")
+                print("Error opening leg 1")
+            else:
+                if status2 is False:
+                    if status1 is True:
+                        print("Closing leg 1.")
+                        self.close_leg(1)
+                    print("Error opening leg 2")
             
             print("Exiting strategy as both legs could not be opened successfully.")
             return  
@@ -283,18 +295,25 @@ class Strategy():
             self.cycle(3)
         elif self.order_data['adjustmentCycle'] == 'Cycle 3':
             self.cycle(2)
-
-    def check_order_status(self, orderId):
-        order_status = self.jainam_instance.getOrderStatus()
+                
+    def check_leg_status(self, orderId):
+        order_status = self.jainam_instance.getOrderBook(userID = "*****")
         order_status = order_status.to_dict()
-        order_book = order_status.get('orderBook', [])
-        for order in order_book:
-            if order.get('orderId') == orderId:
-                status = order.get('orderStatus', '').lower()
-                if status in ['filled', 'ordered', 'success']:
-                    return True
-                else:
-                    return False
+
+        if order_status.get('status') == 0:
+            order_book = order_status.get('orderBook', [])
+            for order in order_book:
+                if order.get('orderId') == orderId:
+                    status = order.get('orderStatus', '').lower()
+                    if status in ['filled', 'ordered', 'success']:
+                        return True
+                    else:
+                        return False
+            print(f"Order with ID {orderId} not found in the order book.")
+            return False
+        else:
+            print("Failed to retrieve order status.")
+            return False
 
     # dynamic cycle
     def cycle(self, no_of_adjustments):
@@ -361,6 +380,7 @@ class Strategy():
             print(result)
             if result.get('status') == 0:
                 orderId = result.get('orderId')
+                time.sleep(0.5)
                 entryPrice = self.entry_price(orderId)
                 print(f"Order placed for leg with ID: {orderId} and entry price: {entryPrice}")
                 return orderId, entryPrice, 
@@ -391,32 +411,13 @@ class Strategy():
         leg1_orderId, leg1_entry_price = self.place_order('SELL', **self.leg1_data)
         if leg1_orderId:
             self.leg1 = self.leg1_data['instrument']
-            self.leg1_data['entryPrice'] = leg1_entry_price
+            self.order_data['entryPriceL1'] = leg1_entry_price
             self.leg1_status = 'open'
             success, message = DbManager.save_leg(self.user_email, 1, self.leg1_data, "open", leg1_entry_price, leg1_orderId)
             if not success:
                 print(f"Failed to save leg2 data: {message}")
-        return leg1_orderId, 1
+        return leg1_orderId
     
-    def check_leg_status(self, orderId):
-        order_status = self.jainam_instance.getOrderStatus()
-        order_status = order_status.to_dict()
-        
-        if order_status.get('status') == 0:
-            order_book = order_status.get('orderBook', [])
-            for order in order_book:
-                if order.get('orderId') == orderId:
-                    status = order.get('orderStatus', '').lower()
-                    if status in ['filled', 'ordered', 'success']:
-                        return True
-                    else:
-                        return False
-            print(f"Order with ID {orderId} not found in the order book.")
-            return None
-        else:
-            print("Failed to retrieve order status.")
-            return None
-
     def open_leg2(self):
         if not self.leg2_data:
             print("Error: Missing leg2 data.")
@@ -426,7 +427,7 @@ class Strategy():
         leg2_orderId, Leg2_entry_price = self.place_order('SELL', **self.leg2_data)
         if leg2_orderId:
             self.leg2 = self.leg2_data['instrument']
-            self.leg2_data['entryPrice'] = Leg2_entry_price
+            self.order_data['entryPriceL2'] = Leg2_entry_price
             self.leg2_status = 'open'
             success, message = DbManager.save_leg(self.user_email, 2, self.leg2_data, "open", Leg2_entry_price, leg2_orderId)
             if not success:
@@ -488,43 +489,58 @@ class Strategy():
     def open_new_leg(self, instrument, quantity):
         if self.leg1_status == 'closed':
             order_id = self.open_leg1()
-            if order_id:
+            status = self.check_leg_status(order_id)
+            if status is True:
                 self.update_order_data(1, instrument, quantity)
                 self.leg1_status = 'open'
-            return order_id
+            return True
         elif self.leg2_status == 'closed':
             self.update_order_data(2, instrument, quantity)
             order_id = self.open_leg2()
-            if order_id:
+            status = self.check_leg_status(order_id)
+            if status is True:
                 self.leg2_status = 'open'
-            return order_id
+            return True
         else:
             print("Both legs are already open. Cannot open new leg.")
-            return None
+            return False
 
     def close_leg(self, leg_number):
         if leg_number == 1 and self.leg1_status == 'open':
             order_id = self.closing_leg1()
-            if order_id:
+            status = self.check_leg_status(order_id)
+            if status is True:
                 self.leg1_status = 'closed'
                 self.clear_leg_data(1)
-            return order_id
+            return True
         elif leg_number == 2 and self.leg2_status == 'open':
             order_id = self.closing_leg2()
-            if order_id:
+            status = self.check_leg_status(order_id)
+            if status is True:
                 self.leg2_status = 'closed'
                 self.clear_leg_data(2)
-            return order_id
+            return True
         else:
             print(f"Leg {leg_number} is not open. Cannot close.")
-            return None
+            return False
         
     def close_all_positions(self):
         if self.leg1_status == 'open':
-            self.close_leg(1)
+            status1 = self.close_leg(1)
+            if status1 is False:
+                print("Error closing leg 1.")
         if self.leg2_status == 'open':
-            self.close_leg(2)
-        print("All positions closed.")
+            status2 = self.close_leg(2)
+            if status2 is False:
+                print("Error closing leg 2.")
+        if self.leg1_status == 'closed' and self.leg2_status == 'closed':
+            print("All positions closed.")
+        elif self.leg1_status == 'open' and self.leg2_status == 'closed':
+            print("Leg 1 still open. Closing leg 1.")
+        elif self.leg1_status == 'closed' and self.leg2_status == 'open':
+            print("Leg 2 still open. Closing leg 2.")
+        else:
+            print("Error closing all positions.")
 
     def clear_leg_data(self, leg_number):
         if leg_number == 1:
@@ -604,25 +620,30 @@ class Strategy():
         ltpL1 = self.get_ltp(self.leg1_data['instrument'])
         ltpL2 = self.get_ltp(self.leg2_data['instrument'])
 
-        if ltpL1 >= self.order_data['adjustement'] * self.leg2_data['entryPrice']:
+        if ltpL1 >= self.order_data['adjustement'] * self.order_data['entryPriceL2']:
             self.close_leg(1)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
             if new_leg_instrument:
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size* self.order_data['lotsL1']
-                self.open_new_leg(new_leg_instrument, new_quantity)
+                status = self.open_new_leg(new_leg_instrument, new_quantity)
+                if status is False:
+                    print("Error opening new leg.")
             return True
 
-        if ltpL2 >= self.order_data['adjustement'] * self.leg1_data['entryPrice']:
+        if ltpL2 >= self.order_data['adjustement'] * self.order_data['entryPriceL1']:
             self.close_leg(2)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
             if new_leg_instrument:
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL2']
-                self.open_new_leg(new_leg_instrument, new_quantity)
+                status = self.open_new_leg(new_leg_instrument, new_quantity)
+                if status is False:
+                    print("Error opening new leg.")
             return True
+        
         return False
 
     def adjustment_loss_leg(self):
@@ -631,25 +652,30 @@ class Strategy():
         ltpL1 = self.get_ltp(self.leg1_data['instrument'])
         ltpL2 = self.get_ltp(self.leg2_data['instrument'])
 
-        if ltpL1 <= self.leg1_data['entryPrice'] / self.order_data['adjustement']:
+        if ltpL1 <= self.order_data['entryPriceL2'] / self.order_data['adjustement']:
             self.close_leg(1)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
             if new_leg_instrument:
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL1']
-                self.open_new_leg(new_leg_instrument, new_quantity)
+                status = self.open_new_leg(new_leg_instrument, new_quantity)
+                if status is False:
+                    print("Error opening new leg.")
             return True
 
-        if ltpL2 <= self.leg2_data['entryPrice'] / self.order_data['adjustement']:
+        if ltpL2 <= self.order_data['entryPriceL1'] / self.order_data['adjustement']:
             self.close_leg(2)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
             if new_leg_instrument:
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL2']
-                self.open_new_leg(new_leg_instrument, new_quantity)
+                status = self.open_new_leg(new_leg_instrument, new_quantity)
+                if status is False:
+                    print("Error opening new leg.")
             return True
+        
         return False
     
 # get the lot size of the instrument from the database(angelone table)
