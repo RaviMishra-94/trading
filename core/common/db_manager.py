@@ -28,7 +28,7 @@ class DbManager:
             return False, f"Error while saving order: {str(e)}"
         
     @classmethod
-    def save_leg(cls, user_email, leg_number, leg_data, open_close, entryPrice):
+    def save_leg(cls, user_email, leg_number, leg_data, open_close, entryPrice, orderId):
 
         leg_document = {
             "_id": {
@@ -39,7 +39,8 @@ class DbManager:
             "leg_data": leg_data,
             "entry_price": entryPrice,
             "open_close": open_close,
-            "entry_exit_price": entryPrice
+            "entry_exit_price": entryPrice,
+            'order_id': orderId
         }
 
         try:

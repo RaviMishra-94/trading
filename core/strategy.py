@@ -24,8 +24,6 @@ class Strategy():
         self.secretKey = self.credentials.get("secretKey")
         self.token = None
         self.jainam_instance = None 
-        self.order_data = None 
-        self.jainam_instance = None
         self.leg1 = None
         self.leg2 = None
         self.leg1_status = 'closed'
@@ -104,11 +102,18 @@ class Strategy():
         except Exception as error:
             print(f"An error occurred while saving the session: {error}")
 
+    """# add logic if order gives the following response, then relogin
+            {
+            "data": "error",
+            "errorCode": "",
+            "message": "Token/Authorization not found",
+            "status": 1
+        }"""
     # login to the Jainam API if the token is not present or expired
     def login(self):
         if self.token and self.timestamp:
             elapsed_time = datetime.now() - self.timestamp
-            if elapsed_time < timedelta(hours=10):
+            if elapsed_time < timedelta(hours=8):
                 print(f"Using existing session token: {self.token}")
                 self.jainam_instance = XTS(api_key=self.apiKey, secret_key=self.secretKey, access_token=self.token)
                 return self.token
@@ -175,7 +180,9 @@ class Strategy():
             'target': target,
             'exitTime': exitTime,
             'entryPriceL1': entryPriceL1,
-            'entryPriceL2': entryPriceL2
+            'entryPriceL2': entryPriceL2,
+            'lotsL1': lotsL1,
+            'lotsL2': lotsL2,
         }
 
         self.leg1_data = {
@@ -205,6 +212,13 @@ class Strategy():
             print(f"Failed to save order data: {message}")
         print(self.order_data, self.leg1_data, self.leg2_data)
 
+    def get_status(self):
+        return {
+            'leg1_status': self.leg1_status,
+            'leg2_status': self.leg2_status,
+            'order_data': self.order_data,
+            
+        }
 
     def get_initial_alpha(self, instrument):
         match = re.match(r"^[A-Za-z]+", instrument)
@@ -236,21 +250,90 @@ class Strategy():
             return
         
         openL1 = self.open_leg1()
-        if openL1 is None: 
-            print("Error opening leg 1. Exiting.")
-            return
-        
+        status1 = self.check_order_status(openL1)
+        if status1 is False:
+            print("First attempt to open leg 1 failed. Retrying...")
+            openL1 = self.open_leg1()
+            status1 = self.check_order_status(openL1)
+
         openL2 = self.open_leg2()
-        if openL2 is None:  
-            print("Error opening legs. Exiting.")
-            return
-        
+        status2 = self.check_order_status(openL2)
+        if status2 is False:
+            print("First attempt to open leg 2 failed. Retrying...")
+            openL2 = self.open_leg2()
+            status2 = self.check_order_status(openL2)
+
+        if status1 is True and status2 is True:
+            print("Both legs opened successfully.")
+        else:
+            if status1 is False and status2 is False:
+                print("Error opening both legs after retry.")
+            elif status1 is False:
+                print("Error opening leg 1 after retry.")
+            else:  # openL2 is None
+                print("Error opening leg 2 after retry.")
+            
+            print("Exiting strategy as both legs could not be opened successfully.")
+            return  
+        print(openL1, openL2)
+        # Only proceed with cycles if both legs are open
         if self.order_data['adjustmentCycle'] == 'Cycle 1':
             self.cycle(4)
         elif self.order_data['adjustmentCycle'] == 'Cycle 2':
             self.cycle(3)
         elif self.order_data['adjustmentCycle'] == 'Cycle 3':
             self.cycle(2)
+
+    def check_order_status(self, orderId):
+        order_status = self.jainam_instance.getOrderStatus()
+        order_status = order_status.to_dict()
+        order_book = order_status.get('orderBook', [])
+        for order in order_book:
+            if order.get('orderId') == orderId:
+                status = order.get('orderStatus', '').lower()
+                if status in ['filled', 'ordered', 'success']:
+                    return True
+                else:
+                    return False
+
+    # dynamic cycle
+    def cycle(self, no_of_adjustments):
+        print(f"Executing Cycle{5-int(no_of_adjustments)}")
+        true_count = 0
+        max_true_count = 5 - int(no_of_adjustments)
+
+        while true_count < max_true_count:
+            # Check if current time has reached or passed the exit time
+            if datetime.now() >= self.order_data['exitTime']:
+                print("Exit time reached. Closing all positions and exiting cycle.")
+                self.close_all_positions()
+                return
+            
+            if self.adjustment_profit_leg():
+                true_count += 1
+                print(f"Adjustment successful. True count: {true_count}")
+                if true_count >= max_true_count:
+                    print(f"Reached {max_true_count} successful adjustments. Moving to loss leg adjustments.")
+                    break
+            else:
+                print("Adjustment not needed or unsuccessful.")
+
+        print(f"Cycle 1 completed. Total successful adjustments: {true_count}")
+        
+        while True:
+            if datetime.now() >= self.order_data['exitTime']:
+                print("Exit time reached. Closing all positions and exiting cycle.")
+                self.close_all_positions()
+                return
+
+            if self.adjustment_loss_leg():
+                print("Adjustment successful.")
+                break
+            else:
+                print("Adjustment not needed or unsuccessful.")
+
+        print("Cycle completed. Closing all positions.")
+        self.close_all_positions()
 
     # places the order for the legs
     def place_order(self, transactionType, instrument, orderType, productType, quantity):
@@ -277,18 +360,16 @@ class Strategy():
             result = self.jainam_instance.placeOrder(order=order, clientID="*****").to_dict()
             print(result)
             if result.get('status') == 0:
-                # entryPrice = get_ltp(instrument)
                 orderId = result.get('orderId')
                 entryPrice = self.entry_price(orderId)
                 print(f"Order placed for leg with ID: {orderId} and entry price: {entryPrice}")
-                return orderId, entryPrice
+                return orderId, entryPrice, 
             else:
                 print("Error placing order for leg")
                 return None, None
         except Exception as error:
             print("An error occurred while placing order for leg:", error)
             return None, None
-        
         
     def entry_price(self, orderId):  
         order_status = self.jainam_instance.getOrderStatus()
@@ -301,7 +382,6 @@ class Strategy():
                     entry_price = order.get('averagePrice')
                     return entry_price
         
-    
     def open_leg1(self):
         if not self.leg1_data:
             print("Error: Missing leg1 data.")
@@ -311,6 +391,7 @@ class Strategy():
         leg1_orderId, leg1_entry_price = self.place_order('SELL', **self.leg1_data)
         if leg1_orderId:
             self.leg1 = self.leg1_data['instrument']
+            self.leg1_data['entryPrice'] = leg1_entry_price
             self.leg1_status = 'open'
             success, message = DbManager.save_leg(self.user_email, 1, self.leg1_data, "open", leg1_entry_price, leg1_orderId)
             if not success:
@@ -336,7 +417,6 @@ class Strategy():
             print("Failed to retrieve order status.")
             return None
 
-
     def open_leg2(self):
         if not self.leg2_data:
             print("Error: Missing leg2 data.")
@@ -346,6 +426,7 @@ class Strategy():
         leg2_orderId, Leg2_entry_price = self.place_order('SELL', **self.leg2_data)
         if leg2_orderId:
             self.leg2 = self.leg2_data['instrument']
+            self.leg2_data['entryPrice'] = Leg2_entry_price
             self.leg2_status = 'open'
             success, message = DbManager.save_leg(self.user_email, 2, self.leg2_data, "open", Leg2_entry_price, leg2_orderId)
             if not success:
@@ -361,7 +442,7 @@ class Strategy():
         if leg1_orderId:
             self.leg1_status = 'closed'
             self.leg1_data.clear()  # Clear leg1 data after closing
-            success, message = DbManager.save_leg(self.user_email, 1, self.leg1_data, "close",leg1_entry_price )
+            success, message = DbManager.save_leg(self.user_email, 1, self.leg1_data, "close",leg1_entry_price, leg1_orderId)
             if not success:
                 print(f"Failed to save leg2 data: {message}")
         return leg1_orderId
@@ -375,7 +456,7 @@ class Strategy():
         if leg2_orderId:
             self.leg2_status = 'closed'
             self.leg2_data.clear()  # Clear leg2 data after closing
-            success, message = DbManager.save_leg(self.user_email, 2, self.leg2_data, "close", leg2_entry_price)
+            success, message = DbManager.save_leg(self.user_email, 2, self.leg2_data, "close", leg2_entry_price, leg2_orderId)
             if not success:
                 print(f"Failed to save leg2 data: {message}")
         return leg2_orderId
@@ -387,12 +468,6 @@ class Strategy():
         elif leg_number == 2:
             self.leg2_data['instrument'] = instrument
             self.leg2_data['quantity'] = quantity
-
-    def clear_leg_data(self, leg_number):
-        if leg_number == 1:
-            self.leg1_data.clear()
-        elif leg_number == 2:
-            self.leg2_data.clear()
 
     def get_open_leg(self):
         if self.leg1_status == 'open':
@@ -412,9 +487,9 @@ class Strategy():
 
     def open_new_leg(self, instrument, quantity):
         if self.leg1_status == 'closed':
-            self.update_order_data(1, instrument, quantity)
             order_id = self.open_leg1()
             if order_id:
+                self.update_order_data(1, instrument, quantity)
                 self.leg1_status = 'open'
             return order_id
         elif self.leg2_status == 'closed':
@@ -443,7 +518,21 @@ class Strategy():
         else:
             print(f"Leg {leg_number} is not open. Cannot close.")
             return None
+        
+    def close_all_positions(self):
+        if self.leg1_status == 'open':
+            self.close_leg(1)
+        if self.leg2_status == 'open':
+            self.close_leg(2)
+        print("All positions closed.")
 
+    def clear_leg_data(self, leg_number):
+        if leg_number == 1:
+            self.leg1_data.clear()
+        elif leg_number == 2:
+            self.leg2_data.clear()
+
+    # get instrument in same index as other legs and with LTP less than or equal to the existing leg
     def select_nearest_price_leg(self):
         existing_leg = self.get_open_leg()
         if not existing_leg:
@@ -507,56 +596,6 @@ class Strategy():
         symbols = get_matching_names(self.instrument_initials)
         filtered_symbols = self.filter_symbols_by_date(symbols)
         return list(filtered_symbols)
-                
-        
-    # dynamic cycle
-    def cycle(self, no_of_adjustments):
-        print(f"Executing Cycle{5-int(no_of_adjustments)}")
-        true_count = 0
-        max_true_count = 5 - int(no_of_adjustments)
-        adjustments = 0
-
-        while true_count < max_true_count:
-            # Check if current time has reached or passed the exit time
-            if datetime.now() >= self.order_data['exitTime']:
-                print("Exit time reached. Closing all positions and exiting cycle.")
-                self.close_all_positions()
-                return
-
-            adjustments += 1
-            print(f"adjustment - {adjustments}")
-            if self.adjustment_profit_leg():
-                true_count += 1
-                print(f"Adjustment successful. True count: {true_count}")
-                if true_count >= max_true_count:
-                    print(f"Reached {max_true_count} successful adjustments. Moving to loss leg adjustments.")
-                    break
-            else:
-                print("Adjustment not needed or unsuccessful.")
-
-        print(f"Cycle 1 completed. Total successful adjustments: {true_count}")
-        
-        while True:
-            if datetime.now() >= self.order_data['exitTime']:
-                print("Exit time reached. Closing all positions and exiting cycle.")
-                self.close_all_positions()
-                return
-
-            if self.adjustment_loss_leg():
-                print("Adjustment successful.")
-                break
-            else:
-                print("Adjustment not needed or unsuccessful.")
-
-        print("Cycle completed. Closing all positions.")
-        self.close_all_positions()
-
-    def close_all_positions(self):
-        if self.leg1_status == 'open':
-            self.close_leg(1)
-        if self.leg2_status == 'open':
-            self.close_leg(2)
-        print("All positions closed.")
 
     # adjustment methods
     def adjustment_profit_leg(self):
@@ -565,47 +604,55 @@ class Strategy():
         ltpL1 = self.get_ltp(self.leg1_data['instrument'])
         ltpL2 = self.get_ltp(self.leg2_data['instrument'])
 
-        if ltpL1 >= self.order_data['adjustement'] * self.leg1_data['entryPrice']:
+        if ltpL1 >= self.order_data['adjustement'] * self.leg2_data['entryPrice']:
             self.close_leg(1)
-            new_leg, new_price = self.select_nearest_price_leg()
-            if new_leg:
-                self.open_new_leg(new_leg, self.leg1_data['quantity'])
+            new_leg_instrument, new_price = self.select_nearest_price_leg()
+            print(new_leg_instrument, new_price)
+            if new_leg_instrument:
+                new_lot_size = get_lot_size(new_leg_instrument)
+                new_quantity = new_lot_size* self.order_data['lotsL1']
+                self.open_new_leg(new_leg_instrument, new_quantity)
             return True
 
-        if ltpL2 >= self.order_data['adjustement'] * self.leg2_data['entryPrice']:
+        if ltpL2 >= self.order_data['adjustement'] * self.leg1_data['entryPrice']:
             self.close_leg(2)
-            new_leg, new_price = self.select_nearest_price_leg()
-            if new_leg:
-                self.open_new_leg(new_leg, self.leg2_data['quantity'])
+            new_leg_instrument, new_price = self.select_nearest_price_leg()
+            print(new_leg_instrument, new_price)
+            if new_leg_instrument:
+                new_lot_size = get_lot_size(new_leg_instrument)
+                new_quantity = new_lot_size * self.order_data['lotsL2']
+                self.open_new_leg(new_leg_instrument, new_quantity)
             return True
-
         return False
 
     def adjustment_loss_leg(self):
         print("Adjusting loss leg")
-    
+
         ltpL1 = self.get_ltp(self.leg1_data['instrument'])
         ltpL2 = self.get_ltp(self.leg2_data['instrument'])
 
-        if ltpL1 <= self.order_data['adjustement'] * self.leg1_data['entryPrice']:
+        if ltpL1 <= self.leg1_data['entryPrice'] / self.order_data['adjustement']:
             self.close_leg(1)
-            new_leg, new_price = self.select_nearest_price_leg()
-            if new_leg:
-                self.open_new_leg(new_leg, self.leg1_data['quantity'])
+            new_leg_instrument, new_price = self.select_nearest_price_leg()
+            print(new_leg_instrument, new_price)
+            if new_leg_instrument:
+                new_lot_size = get_lot_size(new_leg_instrument)
+                new_quantity = new_lot_size * self.order_data['lotsL1']
+                self.open_new_leg(new_leg_instrument, new_quantity)
             return True
 
-        if ltpL2 <= self.order_data['adjustement'] * self.leg2_data['entryPrice']:
+        if ltpL2 <= self.leg2_data['entryPrice'] / self.order_data['adjustement']:
             self.close_leg(2)
-            new_leg, new_price = self.select_nearest_price_leg()
-            if new_leg:
-                self.open_new_leg(new_leg, self.leg2_data['quantity'])
+            new_leg_instrument, new_price = self.select_nearest_price_leg()
+            print(new_leg_instrument, new_price)
+            if new_leg_instrument:
+                new_lot_size = get_lot_size(new_leg_instrument)
+                new_quantity = new_lot_size * self.order_data['lotsL2']
+                self.open_new_leg(new_leg_instrument, new_quantity)
             return True
-
         return False
     
-    
-
-
+# get the lot size of the instrument from the database(angelone table)
 def get_lot_size(instrument):
     try:
         with sqlite3.connect(db_filename) as conn:
@@ -623,6 +670,7 @@ def get_lot_size(instrument):
         logger.error(f"Database error: {e}")
         return ""
     
+# gets the matching names from the database(angelone table)
 def get_matching_names(symbol: str) -> Set[str]:
     conn = sqlite3.connect(db_filename) 
     cursor = conn.cursor()
@@ -633,41 +681,7 @@ def get_matching_names(symbol: str) -> Set[str]:
     finally:
         conn.close()
 
-
-
-
-    
-#     return globals.ws_client.get_ltp(instrument)
-# def convert_instrument_format(instrument): # for now works only for weekly expiry
-#     month_map = {
-#         'JAN': '1', 'FEB': '2', 'MAR': '3', 'APR': '4',
-#         'MAY': '5', 'JUN': '6', 'JUL': '7', 'AUG': '8',
-#         'SEP': '9', 'OCT': '10', 'NOV': '11', 'DEC': '12'
-#     }
-
-#     date_pattern = r'(\d{2})([A-Z]{3})(\d{2})'
-#     match = re.search(date_pattern, instrument)
-
-#     if not match:
-#         raise ValueError(f"Could not find date pattern in instrument: {instrument}")
-
-#     day, month, year = match.groups()
-
-#     date_start = instrument.index(match.group())
-    
-#     symbol = instrument[:date_start]
-#     strike_price_and_type = instrument[date_start + 7:]  
-    
-#     option_type = strike_price_and_type[-2:]
-#     strike_price = strike_price_and_type[:-2]
-
-#     month_num = month_map[month.upper()]
-#     new_format = f"{symbol}{year}{month_num}{day}{strike_price}{option_type}"
-#     print(new_format)
-
-#     return new_format
-
-
+# converts symbol from frontend format(angelone) to the format required by the Jainam API
 def convert_instrument_format(instrument): 
     month_map = {
         'JAN': '1', 'FEB': '2', 'MAR': '3', 'APR': '4',

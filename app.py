@@ -7,11 +7,11 @@ from urllib.parse import urlencode
 from datetime import timedelta
 from core.strategy import Strategy
 from threading import Thread
-import threading
-from core.websocket_angelone_FnO.websocket_angelone_FnO import WebsocketLoginManager, AngelWebSocketClient
-
+import threading, time
+from flask_socketio import SocketIO, emit
 
 app = Flask(__name__)
+socketio = SocketIO(app, cors_allowed_origins="*")
 app.secret_key = os.urandom(24)
 app.config["MONGO_URI"] = "mongodb://localhost:27017/prateek_legs"
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=24)
@@ -179,7 +179,6 @@ def prepare_token_request(url, code=None, **kwargs):
     return url, headers, body
 
 strategy = Strategy()  
-
 def run_strategy_in_thread(data):
     try:
         
@@ -252,11 +251,43 @@ def get_ltp():
     ltp = strategy.get_ltp(symbol)
     return jsonify({"ltp": ltp})
 
+def emit_strategy_status():
+    while True:
+        if strategy:
+            status = strategy.get_status()
+            socketio.emit('strategy_update', status)
+        time.sleep(1)  
+
+def run_strategy_in_thread(data):
+    try:
+        strategy.get_order_from_frontend(data, user_email=data.get('useremail', 'test@gmail.com'))
+        strategy.start(data)
+    except Exception as e:
+        print(f"Error in strategy execution: {str(e)}")
+        socketio.emit('strategy_error', {'error': str(e)})
+
+@socketio.on('connect')
+def handle_connect():
+    print("Client connected")
+
+@socketio.on('disconnect')
+def handle_disconnect():
+    print("Client disconnected")
+
+@socketio.on('subscribe_to_strategy')
+def handle_subscribe(data):
+    user_email = data.get('user_email')
+    if user_email:
+        emit('subscribed', {'message': 'Subscribed to strategy updates'})
+    else:
+        emit('error', {'message': 'User email not provided'})
+
 if __name__ == '__main__':
     flask_thread = threading.Thread(target=app.run, kwargs={'port': 5000})
     flask_thread.start()
 
     start_websocket_client()
+    socketio.start_background_task(emit_strategy_status)
     
     try:
         while True:
