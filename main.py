@@ -41,26 +41,26 @@ from datetime import datetime, timedelta
 
 
 # Test cases
-test_cases = [
-    "BANKNIFTY07JUL2449500PE",
-    "RELIANCE25JUL2449500PE",
-    "TATASTEEL23JUL2449500CE",
-    "BANKNIFTY31JUL2447000PE",  # Example of month-end expiry date
-    "NIFTY27JUL2447000CE",
-    "FINNIFTY30JUL2447000PE",
-    "SENSEX26JUL2447000CE",
-    "RELIANCE27JUL2447000PE"    # Example of month-end expiry date for default case
-]
+# test_cases = [
+#     "BANKNIFTY07JUL2449500PE",
+#     "RELIANCE25JUL2449500PE",
+#     "TATASTEEL23JUL2449500CE",
+#     "BANKNIFTY31JUL2447000PE",  # Example of month-end expiry date
+#     "NIFTY27JUL2447000CE",
+#     "FINNIFTY30JUL2447000PE",
+#     "SENSEX26JUL2447000CE",
+#     "RELIANCE27JUL2447000PE"    # Example of month-end expiry date for default case
+# ]
 
-for test in test_cases:
-    try:
-        converted = convert_instrument_format(test)
-        print(f"Original: {test}")
-        print(f"Converted: {converted}")
-        print()
-    except ValueError as e:
-        print(f"Error: {e}")
-        print()
+# for test in test_cases:
+#     try:
+#         converted = convert_instrument_format(test)
+#         print(f"Original: {test}")
+#         print(f"Converted: {converted}")
+#         print()
+#     except ValueError as e:
+#         print(f"Error: {e}")
+#         print()
 
 
 
@@ -95,3 +95,70 @@ for test in test_cases:
 
 # if __name__ == "__main__":
 #     main()
+
+from typing import Set, List
+
+class SymbolFilter:
+    def __init__(self, leg1_data, leg2_data):
+        self.leg1_data = leg1_data
+        self.leg2_data = leg2_data
+
+    def find_new_instruments(self) -> List[str]:
+        symbols = get_matching_names('BANKNIFTY')
+        filtered_symbols = self.filter_symbols_pe_ce(symbols)
+        # print(f"Filtered symbols: {filtered_symbols}")
+        print(len(filtered_symbols))
+        return list(filtered_symbols)
+
+    def filter_symbols_pe_ce(self, symbols: Set[str]) -> Set[str]:
+        filtered_symbols = set()
+        
+        leg1_instrument = self.leg1_data.get('instrument')
+        leg2_instrument = self.leg2_data.get('instrument')
+        
+        prefix = leg1_instrument or leg2_instrument
+
+        if not prefix:
+            return filtered_symbols  # Return empty set if no valid prefix
+
+        prefix = prefix[:-7]  # Remove last 7 characters (strike price and option type)
+
+        for symbol in symbols:
+            if symbol.startswith(prefix):
+                filtered_symbols.add(symbol)
+
+        return filtered_symbols
+
+def main():
+    # Sample data
+    leg1_data = {
+        'instrument': 'BANKNIFTY31JUL2452800PE',
+        'orderType': 'MARKET',
+        'productType': 'NRML',
+        'quantity': 25
+    }
+    leg2_data = {
+        'instrument': 'BANKNIFTY31JUL2452600CE',
+        'orderType': 'LIMIT',
+        'productType': 'MIS',
+        'quantity': 50
+    }
+
+    # Create an instance of SymbolFilter
+    symbol_filter = SymbolFilter(leg1_data, leg2_data)
+
+    # Test the find_new_instruments method
+    new_instruments = symbol_filter.find_new_instruments()
+
+    # print("\nNew instruments:")
+    # print(new_instruments)
+
+    # Test with leg2 instrument
+    symbol_filter.leg1_data['instrument'] = None
+    new_instruments_leg2 = symbol_filter.find_new_instruments()
+
+    # print("\nNew instruments (using leg2 instrument):")
+    # print(new_instruments_leg2)
+
+if __name__ == "__main__":
+    main()

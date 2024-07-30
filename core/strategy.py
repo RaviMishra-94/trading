@@ -12,7 +12,7 @@ script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'websocket_angelone_FnO', 'scrip_master.db')
 
 class Strategy():
-    def __init__(self, instrument_initials=None ) :
+    def __init__(self) :
         self.login_manager = WebsocketLoginManager()
         self.ws_client = AngelWebSocketClient(self.login_manager)
         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -33,6 +33,9 @@ class Strategy():
         self.leg2_data = {}
         self.user_email = None
         self.instrument_initials = None
+        self.realized_pnl = 0
+        self.unrealized_pnl = 0
+        self.total_pnl = 0
         self.load_credentials()
         self.load_session()
         self.login()
@@ -144,8 +147,17 @@ class Strategy():
         entryTime = datetime.strptime(frontend_order['entryTime'], "%Y-%m-%dT%H:%M:%S")
         adjustement = float(frontend_order['adjustment'][:-1])  # 1.5x, 2.0x, 2.5x, 3.0x
         adjustmentCycle = frontend_order['adjustmentCycle']
-        maxLoss = frontend_order['maxLoss']
-        target = frontend_order['target']
+
+        maxLoss = {
+        'type': frontend_order['maxLoss']['type'],
+        'value': float(frontend_order['maxLoss']['value'])
+        }
+    
+        target = {
+            'type': frontend_order['target']['type'],
+            'value': float(frontend_order['target']['value'])
+        }
+
         exitTime = datetime.strptime(frontend_order['exitTime'], "%Y-%m-%dT%H:%M:%S")
         
         # Leg 1
@@ -410,7 +422,8 @@ class Strategy():
         print(self.leg1_data)
 
         leg1_orderId, leg1_entry_price = self.place_order('SELL', **self.leg1_data)
-        if leg1_orderId:
+        status = self.check_leg_status(leg1_orderId)
+        if status is True:
             self.leg1 = self.leg1_data['instrument']
             self.order_data['entryPriceL1'] = leg1_entry_price
             self.leg1_status = 'open'
@@ -426,7 +439,8 @@ class Strategy():
         print(self.leg2_data)
 
         leg2_orderId, Leg2_entry_price = self.place_order('SELL', **self.leg2_data)
-        if leg2_orderId:
+        status = self.check_leg_status(leg2_orderId)
+        if status is True:
             self.leg2 = self.leg2_data['instrument']
             self.order_data['entryPriceL2'] = Leg2_entry_price
             self.leg2_status = 'open'
@@ -440,28 +454,32 @@ class Strategy():
             print("Error: Missing leg1 data.")
             return None
 
-        leg1_orderId, leg1_entry_price = self.place_order('BUY', **self.leg1_data)
-        if leg1_orderId:
+        leg1_orderId, leg1_exit_price = self.place_order('BUY', **self.leg1_data)
+        status = self.check_leg_status(leg1_orderId)
+        if status is True:
             self.leg1_status = 'closed'
             self.leg1_data.clear()  # Clear leg1 data after closing
-            success, message = DbManager.save_leg(self.user_email, 1, self.leg1_data, "close",leg1_entry_price, leg1_orderId)
+            success, message = DbManager.save_leg(self.user_email, 1, self.leg1_data, "close",leg1_exit_price, leg1_orderId)
             if not success:
                 print(f"Failed to save leg2 data: {message}")
-        return leg1_orderId
+            return True
+        return False
 
     def closing_leg2(self):
         if not all(self.leg2_data.values()):
             print("Error: Missing leg2 data.")
             return None
 
-        leg2_orderId, leg2_entry_price = self.place_order('BUY', **self.leg2_data)
-        if leg2_orderId:
+        leg2_orderId, leg2_exit_price = self.place_order('BUY', **self.leg2_data)
+        status = self.check_leg_status(leg2_orderId)
+        if status is True:
             self.leg2_status = 'closed'
             self.leg2_data.clear()  # Clear leg2 data after closing
-            success, message = DbManager.save_leg(self.user_email, 2, self.leg2_data, "close", leg2_entry_price, leg2_orderId)
+            success, message = DbManager.save_leg(self.user_email, 2, self.leg2_data, "close", leg2_exit_price, leg2_orderId)
             if not success:
                 print(f"Failed to save leg2 data: {message}")
-        return leg2_orderId
+            return True
+        return False
     
     def update_order_data(self, leg_number, instrument, quantity):
         if leg_number == 1:
@@ -508,22 +526,15 @@ class Strategy():
 
     def close_leg(self, leg_number):
         if leg_number == 1 and self.leg1_status == 'open':
-            order_id = self.closing_leg1()
-            status = self.check_leg_status(order_id)
-            if status is True:
-                self.leg1_status = 'closed'
-                self.clear_leg_data(1)
-            return True
+            status = self.closing_leg1()
+            if status is False:
+                print("Error closing leg 1.")
         elif leg_number == 2 and self.leg2_status == 'open':
-            order_id = self.closing_leg2()
-            status = self.check_leg_status(order_id)
-            if status is True:
-                self.leg2_status = 'closed'
-                self.clear_leg_data(2)
-            return True
+            status = self.closing_leg2()
+            if status is False:
+                print("Error closing leg 2.")
         else:
             print(f"Leg {leg_number} is not open. Cannot close.")
-            return False
         
     def close_all_positions(self):
         if self.leg1_status == 'open':
@@ -573,7 +584,8 @@ class Strategy():
         if not opposite_type_instruments:
             print(f"No instruments found with {opposite_option_type} option type.")
             return None
-        
+        print(len(opposite_type_instruments))
+
         new_leg_prices = {instrument: self.get_ltp(instrument) for instrument in opposite_type_instruments}
 
         suitable_instruments = [
@@ -611,8 +623,27 @@ class Strategy():
 
     def find_new_instruments(self) -> Set[str]:
         symbols = get_matching_names(self.instrument_initials)
-        filtered_symbols = self.filter_symbols_by_date(symbols)
+        filtered_symbols = self.filter_symbols_pe_ce(symbols)
         return list(filtered_symbols)
+    
+    def filter_symbols_pe_ce(self, symbols: Set[str]) -> Set[str]:
+        filtered_symbols = set()
+        
+        leg1_instrument = self.leg1_data.get('instrument')
+        leg2_instrument = self.leg2_data.get('instrument')
+        
+        prefix = leg1_instrument or leg2_instrument
+
+        if not prefix:
+            return filtered_symbols 
+
+        prefix = prefix[:-7]  
+
+        for symbol in symbols:
+            if symbol.startswith(prefix):
+                filtered_symbols.add(symbol)
+
+        return filtered_symbols
 
     # adjustment methods
     def adjustment_profit_leg(self):
@@ -621,7 +652,7 @@ class Strategy():
         ltpL1 = self.get_ltp(self.leg1_data['instrument'])
         ltpL2 = self.get_ltp(self.leg2_data['instrument'])
 
-        if ltpL1 >= float(self.order_data['adjustement']) * float(self.order_data['entryPriceL2']):
+        if ltpL1 <= float(self.order_data['adjustement']) * ltpL2:
             self.close_leg(1)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
@@ -633,7 +664,7 @@ class Strategy():
                     print("Error opening new leg.")
             return True
 
-        if ltpL2 >= float(self.order_data['adjustement']) * float(self.order_data['entryPriceL1']):
+        if ltpL2 <= float(self.order_data['adjustement']) * ltpL2:
             self.close_leg(2)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
@@ -653,7 +684,7 @@ class Strategy():
         ltpL1 = self.get_ltp(self.leg1_data['instrument'])
         ltpL2 = self.get_ltp(self.leg2_data['instrument'])
 
-        if ltpL1 <= float(self.order_data['entryPriceL2']) / float(self.order_data['adjustement']):
+        if ltpL1 >= float(self.order_data['entryPriceL2']) * ltpL2:
             self.close_leg(1)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
@@ -665,7 +696,7 @@ class Strategy():
                     print("Error opening new leg.")
             return True
 
-        if ltpL2 <= float(self.order_data['entryPriceL1']) / float(self.order_data['adjustement']):
+        if ltpL2 >= float(self.order_data['entryPriceL1']) * ltpL1:
             self.close_leg(2)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
@@ -679,6 +710,44 @@ class Strategy():
         
         return False
     
+    def update_pnl(self):
+        self.unrealized_pnl = self.calculate_unrealized_pnl()
+        self.total_pnl = self.realized_pnl + self.unrealized_pnl
+        print(f"Current P&L - Realized: {self.realized_pnl}, Unrealized: {self.unrealized_pnl}, Total: {self.total_pnl}")
+
+    def calculate_unrealized_pnl(self):
+        unrealized = 0
+        if self.leg1_status == 'open':
+            current_price = self.get_ltp(self.leg1_data['instrument'])
+            unrealized += (self.leg1_data['entryPrice'] - current_price) * self.leg1_data['quantity'] * self.order_data['lotsL1']
+        if self.leg2_status == 'open':
+            current_price = self.get_ltp(self.leg2_data['instrument'])
+            unrealized += (self.leg2_data['entryPrice'] - current_price) * self.leg2_data['quantity'] * self.order_data['lotsL2']
+        return unrealized
+    
+    def check_target_or_stoploss(self):
+        target = self.order_data['target']
+        max_loss = self.order_data['maxLoss']
+        
+        if target['type'] == 'Percentage':
+            target_value = self.order_data['initial_position_value'] * (target['value'] / 100)
+        else:  # MTM
+            target_value = target['value']
+        
+        if max_loss['type'] == 'Percentage':
+            max_loss_value = self.order_data['initial_position_value'] * (max_loss['value'] / 100)
+        else:  # MTM
+            max_loss_value = max_loss['value']
+        
+        if self.total_pnl >= target_value:
+            print(f"Target reached: {self.total_pnl}")
+            return 'target'
+        elif self.total_pnl <= -max_loss_value:
+            print(f"Stop loss reached: {self.total_pnl}")
+            return 'stoploss'
+        return None
+            
+
 # get the lot size of the instrument from the database(angelone table)
 def get_lot_size(instrument):
     try:

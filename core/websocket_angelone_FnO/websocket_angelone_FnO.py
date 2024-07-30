@@ -109,7 +109,7 @@ class AngelWebSocketClient:
         try:
             data = json.loads(message) if isinstance(message, str) else message
             transformed_data = transform_market_data(data)
-            # logger.info(f"Received data: {transformed_data}")
+            logger.info(f"Received data: {transformed_data}")
             # Put the transformed data into the shared queue
             data_queue.put(transformed_data)
         except Exception as e:
