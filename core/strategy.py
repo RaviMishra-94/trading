@@ -32,7 +32,7 @@ class Strategy():
         self.leg1_data = {}
         self.leg2_data = {}
         self.user_email = None
-        self.instrument_initials = instrument_initials
+        self.instrument_initials = None
         self.load_credentials()
         self.load_session()
         self.login()
@@ -172,6 +172,8 @@ class Strategy():
         if initial_alphaL1 != initial_alphaL2:
             return False, "Initial alphabets of the instruments do not match."
         
+        self.instrument_initials = initial_alphaL1
+        
         self.order_data = {
             'entryTime': entryTime,
             'adjustement': adjustement,
@@ -226,7 +228,6 @@ class Strategy():
         self.instrument_initials = match
         print(f"Initial alphabets of the instrument: {match}")
         return match
-
 
     def start(self, frontend_order):
         if any(credential is None for credential in [self.token, self.apiKey, self.secretKey]):
@@ -392,7 +393,7 @@ class Strategy():
             return None, None
         
     def entry_price(self, orderId):  
-        order_status = self.jainam_instance.getOrderStatus()
+        order_status = self.jainam_instance.getOrderBook(userID = "*****")
         order_status = order_status.to_dict()
         order_book = order_status.get('orderBook', [])
         for order in order_book:
@@ -620,7 +621,7 @@ class Strategy():
         ltpL1 = self.get_ltp(self.leg1_data['instrument'])
         ltpL2 = self.get_ltp(self.leg2_data['instrument'])
 
-        if ltpL1 >= self.order_data['adjustement'] * self.order_data['entryPriceL2']:
+        if ltpL1 >= float(self.order_data['adjustement']) * float(self.order_data['entryPriceL2']):
             self.close_leg(1)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
@@ -632,7 +633,7 @@ class Strategy():
                     print("Error opening new leg.")
             return True
 
-        if ltpL2 >= self.order_data['adjustement'] * self.order_data['entryPriceL1']:
+        if ltpL2 >= float(self.order_data['adjustement']) * float(self.order_data['entryPriceL1']):
             self.close_leg(2)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
@@ -652,7 +653,7 @@ class Strategy():
         ltpL1 = self.get_ltp(self.leg1_data['instrument'])
         ltpL2 = self.get_ltp(self.leg2_data['instrument'])
 
-        if ltpL1 <= self.order_data['entryPriceL2'] / self.order_data['adjustement']:
+        if ltpL1 <= float(self.order_data['entryPriceL2']) / float(self.order_data['adjustement']):
             self.close_leg(1)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
@@ -664,7 +665,7 @@ class Strategy():
                     print("Error opening new leg.")
             return True
 
-        if ltpL2 <= self.order_data['entryPriceL1'] / self.order_data['adjustement']:
+        if ltpL2 <= float(self.order_data['entryPriceL1']) / float(self.order_data['adjustement']):
             self.close_leg(2)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
