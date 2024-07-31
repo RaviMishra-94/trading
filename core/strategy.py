@@ -40,21 +40,15 @@ class Strategy():
         self.load_session()
         self.login()
 
-    def get_ltp(self, instrument):
-        success = self.ws_client.subscribe(instrument, "NFO", "OPTIONS", 1)
+    def get_ltp(self, instruments):
+        success = self.ws_client.subscribe(instruments, "NFO", "OPTIONS", 1)
         if not success:
+            logger.error(f"Failed to subscribe to {instruments}")
             return None
+        sleep = len(instruments) * 0.08
+        time.sleep(sleep)
 
-        start_time = time.time()
-        while time.time() - start_time < 0.1: 
-            if not data_queue.empty():
-                transformed_data = data_queue.get()
-                if transformed_data['stockSymbol'] == instrument:
-                    return transformed_data['last_traded_price']
-            time.sleep(0.01)  
-        
-        logger.error(f"LTP for {instrument} not found within the timeout period.")
-        return None
+        return self.ws_client.latest_prices
 
     def initialize_websocket(self):
         max_retries = 3
@@ -162,7 +156,7 @@ class Strategy():
         
         # Leg 1
         instrumentL1 = frontend_order['leg1']['instrument']
-        entryPriceL1 = self.get_ltp(instrumentL1)
+        entryPriceL1 = self.get_ltp([instrumentL1]).get(instrumentL1)
         orderTypeL1 = frontend_order['leg1']['orderType']
         productTypeL1 = frontend_order['leg1']['orderType2'] 
         instrumentL1_lot_size = get_lot_size(instrumentL1)   
@@ -171,7 +165,7 @@ class Strategy():
 
         # Leg 2
         instrumentL2 = frontend_order['leg2']['instrument']
-        entryPriceL2 = self.get_ltp(instrumentL2)
+        entryPriceL2 = self.get_ltp([instrumentL2]).get(instrumentL2)
         orderTypeL2 = frontend_order['leg2']['orderType']
         productTypeL2 = frontend_order['leg2']['orderType2']
         instrumentL2_lot_size = get_lot_size(instrumentL2)
@@ -562,47 +556,80 @@ class Strategy():
 
     # get instrument in same index as other legs and with LTP less than or equal to the existing leg
     def select_nearest_price_leg(self):
-        existing_leg = self.get_open_leg()
-        if not existing_leg:
-            print("No open leg found. Cannot select new leg.")
+        BATCH_SIZE = 200  # This can be adjusted for testing, uppper limit have to be tested yet
+
+        try:
+            existing_leg = self.get_open_leg()
+            if not existing_leg:
+                print("No open leg found. Cannot select new leg.")
+                return None
+
+            existing_leg_prices = self.get_ltp([existing_leg])
+            if not existing_leg_prices or existing_leg not in existing_leg_prices:
+                print(f"Failed to get price for existing leg: {existing_leg}")
+                return None
+
+            existing_leg_price = existing_leg_prices[existing_leg]
+            if existing_leg_price is None:
+                print(f"Price for existing leg is None: {existing_leg}")
+                return None
+
+            print(f"Existing leg price: {existing_leg_price}")
+            current_option_type = 'CE' if 'CE' in existing_leg else 'PE'
+            opposite_option_type = 'PE' if current_option_type == 'CE' else 'CE'
+            
+            new_leg_instruments = self.find_new_instruments()
+            new_leg_instruments = [instrument for instrument in new_leg_instruments if instrument != existing_leg]
+
+            if not new_leg_instruments:
+                print("No new leg instruments found.")
+                return None
+
+            opposite_type_instruments = [
+                instrument for instrument in new_leg_instruments
+                if opposite_option_type in instrument
+            ]
+            
+            if not opposite_type_instruments:
+                print(f"No instruments found with {opposite_option_type} option type.")
+                return None
+            print(f"Total opposite type instruments: {len(opposite_type_instruments)}")
+
+            # Process LTP calls in batches
+            new_leg_prices = {}
+            for i in range(0, len(opposite_type_instruments), BATCH_SIZE):
+                batch = opposite_type_instruments[i:i+BATCH_SIZE]
+                batch_prices = self.get_ltp(batch)
+                if batch_prices:
+                    new_leg_prices.update(batch_prices)
+                    print(f"Processed batch {i//BATCH_SIZE + 1} of LTPs")
+                else:
+                    print(f"Failed to get prices for batch {i//BATCH_SIZE + 1}")
+
+            print(f"Total instruments with LTP: {len(new_leg_prices)}")
+            logger.info("Current latest_prices dictionary:")
+            for symbol, price in self.ws_client.latest_prices.items():
+                logger.info(f"{symbol}: {price}")
+
+            suitable_instruments = [
+                (instrument, price) 
+                for instrument, price in new_leg_prices.items() 
+                if price is not None and isinstance(price, (int, float)) and price <= existing_leg_price
+            ]
+
+            if not suitable_instruments:
+                print(f"No suitable new leg instrument found with LTP less than or equal to the existing leg.")
+                return None
+
+            nearest_instrument, nearest_price = max(suitable_instruments, key=lambda x: x[1])
+            
+            print(f"Selected new leg instrument: {nearest_instrument} with LTP: {nearest_price}")
+            
+            return nearest_instrument, nearest_price
+
+        except Exception as e:
+            logger.error(f"Error in select_nearest_price_leg: {str(e)}")
             return None
-
-        existing_leg_price = self.get_ltp(existing_leg)
-        current_option_type = 'CE' if 'CE' in existing_leg else 'PE'
-        opposite_option_type = 'PE' if current_option_type == 'CE' else 'CE'
-        
-        new_leg_instruments = self.find_new_instruments()
-        if not new_leg_instruments:
-            print("No new leg instruments found.")
-            return None
-        
-        opposite_type_instruments = [
-            instrument for instrument in new_leg_instruments
-            if opposite_option_type in instrument
-        ]
-        
-        if not opposite_type_instruments:
-            print(f"No instruments found with {opposite_option_type} option type.")
-            return None
-        print(len(opposite_type_instruments))
-
-        new_leg_prices = {instrument: self.get_ltp(instrument) for instrument in opposite_type_instruments}
-
-        suitable_instruments = [
-            (instrument, price) 
-            for instrument, price in new_leg_prices.items() 
-            if price <= existing_leg_price
-        ]
-
-        if not suitable_instruments:
-            print(f"No suitable new leg instrument found with LTP less than or equal to the existing leg.")
-            return None
-
-        nearest_instrument, nearest_price = max(suitable_instruments, key=lambda x: x[1])
-        
-        print(f"Selected new leg instrument: {nearest_instrument} with LTP: {nearest_price}")
-        
-        return nearest_instrument, nearest_price
            
 
     def extract_date_from_symbol(self, symbol: str) -> datetime:
@@ -645,12 +672,12 @@ class Strategy():
 
         return filtered_symbols
 
-    # adjustment methods
+    # adjustment methods Error in strategy execution: unsupported operand type(s) for *: 'float' and 'dict'
     def adjustment_profit_leg(self):
         print("Adjusting profit leg")
 
-        ltpL1 = self.get_ltp(self.leg1_data['instrument'])
-        ltpL2 = self.get_ltp(self.leg2_data['instrument'])
+        ltpL1 = self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument'])
+        ltpL2 = self.get_ltp([self.leg2_data['instrument']]).get(self.leg2_data['instrument'])
 
         if ltpL1 <= float(self.order_data['adjustement']) * ltpL2:
             self.close_leg(1)
@@ -658,7 +685,15 @@ class Strategy():
             print(new_leg_instrument, new_price)
             if new_leg_instrument:
                 new_lot_size = get_lot_size(new_leg_instrument)
-                new_quantity = new_lot_size* self.order_data['lotsL1']
+                new_quantity = new_lot_size * self.order_data['lotsL1']
+                instrumentL1 = new_leg_instrument
+                quantityL1 = new_quantity
+                self.leg1_data = {
+                    'instrument': instrumentL1,
+                    'orderType': 'MARKET',
+                    'productType': 'NORMAL',
+                    'quantity': quantityL1
+                }
                 status = self.open_new_leg(new_leg_instrument, new_quantity)
                 if status is False:
                     print("Error opening new leg.")
@@ -675,14 +710,15 @@ class Strategy():
                 if status is False:
                     print("Error opening new leg.")
             return True
-        
+
         return False
+
 
     def adjustment_loss_leg(self):
         print("Adjusting loss leg")
 
-        ltpL1 = self.get_ltp(self.leg1_data['instrument'])
-        ltpL2 = self.get_ltp(self.leg2_data['instrument'])
+        ltpL1 = self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument'])
+        ltpL2 = self.get_ltp([self.leg2_data['instrument']]).get(self.leg2_data['instrument'])
 
         if ltpL1 >= float(self.order_data['entryPriceL2']) * ltpL2:
             self.close_leg(1)
@@ -718,10 +754,10 @@ class Strategy():
     def calculate_unrealized_pnl(self):
         unrealized = 0
         if self.leg1_status == 'open':
-            current_price = self.get_ltp(self.leg1_data['instrument'])
+            current_price = self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument'])
             unrealized += (self.leg1_data['entryPrice'] - current_price) * self.leg1_data['quantity'] * self.order_data['lotsL1']
         if self.leg2_status == 'open':
-            current_price = self.get_ltp(self.leg2_data['instrument'])
+            current_price = self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument'])
             unrealized += (self.leg2_data['entryPrice'] - current_price) * self.leg2_data['quantity'] * self.order_data['lotsL2']
         return unrealized
     

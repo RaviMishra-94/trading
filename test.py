@@ -21,70 +21,92 @@ class MockStrategy():
         self.instrument_initials = 'BANKNIFTY'
 
 
-    def get_ltp(self, instrument):
-        success = self.ws_client.subscribe(instrument, "NFO", "OPTIONS", 1)
+    def get_ltp(self, instruments):
+        success = self.ws_client.subscribe(instruments, "NFO", "OPTIONS", 1)
         if not success:
-            logger.error(f"Failed to subscribe to {instrument}")
+            logger.error(f"Failed to subscribe to {instruments}")
             return None
+        sleep = len(instruments) * 0.08
+        time.sleep(sleep)
 
-        time.sleep(1)  
-
-        ltp = self.ws_client.get_latest_price(instrument)
-        
-        if ltp is None:
-            logger.error(f"LTP for {instrument} not found")
-        else:
-            logger.info(f"LTP for {instrument}: {ltp}")
-
-        return ltp
+        return self.ws_client.latest_prices
     
     def select_nearest_price_leg(self):
-        existing_leg = self.get_open_leg()
-        if not existing_leg:
-            print("No open leg found. Cannot select new leg.")
+        BATCH_SIZE = 200  # This can be adjusted for testing
+
+        try:
+            existing_leg = self.get_open_leg()
+            if not existing_leg:
+                print("No open leg found. Cannot select new leg.")
+                return None
+
+            existing_leg_prices = self.get_ltp([existing_leg])
+            if not existing_leg_prices or existing_leg not in existing_leg_prices:
+                print(f"Failed to get price for existing leg: {existing_leg}")
+                return None
+
+            existing_leg_price = existing_leg_prices[existing_leg]
+            if existing_leg_price is None:
+                print(f"Price for existing leg is None: {existing_leg}")
+                return None
+
+            print(f"Existing leg price: {existing_leg_price}")
+            current_option_type = 'CE' if 'CE' in existing_leg else 'PE'
+            opposite_option_type = 'PE' if current_option_type == 'CE' else 'CE'
+            
+            new_leg_instruments = self.find_new_instruments()
+            new_leg_instruments = [instrument for instrument in new_leg_instruments if instrument != existing_leg]
+
+            if not new_leg_instruments:
+                print("No new leg instruments found.")
+                return None
+
+            opposite_type_instruments = [
+                instrument for instrument in new_leg_instruments
+                if opposite_option_type in instrument
+            ]
+            
+            if not opposite_type_instruments:
+                print(f"No instruments found with {opposite_option_type} option type.")
+                return None
+            print(f"Total opposite type instruments: {len(opposite_type_instruments)}")
+
+            # Process LTP calls in batches
+            new_leg_prices = {}
+            for i in range(0, len(opposite_type_instruments), BATCH_SIZE):
+                batch = opposite_type_instruments[i:i+BATCH_SIZE]
+                batch_prices = self.get_ltp(batch)
+                if batch_prices:
+                    new_leg_prices.update(batch_prices)
+                    print(f"Processed batch {i//BATCH_SIZE + 1} of LTPs")
+                else:
+                    print(f"Failed to get prices for batch {i//BATCH_SIZE + 1}")
+
+            print(f"Total instruments with LTP: {len(new_leg_prices)}")
+            logger.info("Current latest_prices dictionary:")
+            for symbol, price in self.ws_client.latest_prices.items():
+                logger.info(f"{symbol}: {price}")
+
+            # Now that we have all LTPs, process suitable instruments
+            suitable_instruments = [
+                (instrument, price) 
+                for instrument, price in new_leg_prices.items() 
+                if price is not None and isinstance(price, (int, float)) and price <= existing_leg_price
+            ]
+
+            if not suitable_instruments:
+                print(f"No suitable new leg instrument found with LTP less than or equal to the existing leg.")
+                return None
+
+            nearest_instrument, nearest_price = max(suitable_instruments, key=lambda x: x[1])
+            
+            print(f"Selected new leg instrument: {nearest_instrument} with LTP: {nearest_price}")
+            
+            return nearest_instrument, nearest_price
+
+        except Exception as e:
+            logger.error(f"Error in select_nearest_price_leg: {str(e)}")
             return None
-
-        existing_leg_price = self.get_ltp(existing_leg)
-        print(f"Existing leg price: {existing_leg_price}")
-        current_option_type = 'CE' if 'CE' in existing_leg else 'PE'
-        opposite_option_type = 'PE' if current_option_type == 'CE' else 'CE'
-        
-        new_leg_instruments = self.find_new_instruments()
-        if not new_leg_instruments:
-            print("No new leg instruments found.")
-            return None
-        
-        opposite_type_instruments = [
-            instrument for instrument in new_leg_instruments
-            if opposite_option_type in instrument
-        ]
-        
-        if not opposite_type_instruments:
-            print(f"No instruments found with {opposite_option_type} option type.")
-            return None
-        print(len(opposite_type_instruments))
-
-        new_leg_prices = {instrument: self.get_ltp(instrument) for instrument in opposite_type_instruments}
-        print(f"New leg prices: {new_leg_prices}")
-        logger.info("Current latest_prices dictionary:")
-        for symbol, price in self.ws_client.latest_prices.items():
-            logger.info(f"{symbol}: {price}")
-
-        suitable_instruments = [
-            (instrument, price) 
-            for instrument, price in new_leg_prices.items() 
-            if price <= existing_leg_price
-        ]
-
-        if not suitable_instruments:
-            print(f"No suitable new leg instrument found with LTP less than or equal to the existing leg.")
-            return None
-
-        nearest_instrument, nearest_price = max(suitable_instruments, key=lambda x: x[1])
-        
-        print(f"Selected new leg instrument: {nearest_instrument} with LTP: {nearest_price}")
-        
-        return nearest_instrument, nearest_price
     
     def get_open_leg(self):
         if self.leg1_status == 'open':
@@ -140,8 +162,7 @@ def run_strategy(strategy):
     else:
         print("Failed to select a nearest price leg.")
 
-    print(f"Open leg: {strategy.get_open_leg()}")
-    print(f"New instruments found: {strategy.find_new_instruments()}")
+
 
 if __name__ == "__main__":
     mock_strategy = MockStrategy()
@@ -160,3 +181,21 @@ if __name__ == "__main__":
         strategy_thread.join()  # Wait for the strategy thread to finish
 
     print("Script execution completed.")
+    # mock_strategy = MockStrategy()
+    
+    # # Start the WebSocket client connection
+    # ws_thread = threading.Thread(target=mock_strategy.ws_client.connect)
+    # ws_thread.start()
+
+    # # Give some time for WebSocket to establish connection
+    # time.sleep(2)
+
+    # # Run get_ltp
+    # instruments = ['BANKNIFTY31JUL2452500CE']
+    # latest_prices = mock_strategy.get_ltp(instruments)
+    # if latest_prices:
+    #     for instrument, price in latest_prices.items():
+    #         print(f"LTP for {instrument}: {price}")
+    # else:
+    #     print("Failed to get LTP")
+

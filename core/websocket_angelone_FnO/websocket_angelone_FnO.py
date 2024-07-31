@@ -153,7 +153,7 @@ class AngelWebSocketClient:
             self.sws.close_connection()
         logger.info("AngelWebSocketClient disconnected")
 
-    def subscribe(self, symbol: str, exchange: str, segment: str, mode: int = 1) -> bool:
+    def subscribe(self, symbols: str, exchange: str, segment: str, mode: int = 1) -> bool:
         if not self.sws or not self.is_running:
             logger.info("WebSocket not connected. Connecting now...")
             self.connect()
@@ -162,10 +162,10 @@ class AngelWebSocketClient:
         try:
             correlation_id = f"sub_{time.time()}"
             exchange_type = self._get_exchange_type(exchange)
-            token = self._get_token_list(symbol)
+            token = self._get_token_list(symbols)
             
             if not token:
-                logger.error(f"Failed to get token for {symbol}")
+                logger.error(f"Failed to get token for {symbols}")
                 return False
 
             token_list = [{"exchangeType": exchange_type, "tokens": token}]
@@ -173,10 +173,10 @@ class AngelWebSocketClient:
 
             self.sws.subscribe(correlation_id, mode, token_list)
             
-            logger.info(f"Successfully subscribed to {symbol} on {exchange} ({segment}) with mode {mode}")
+            logger.info(f"Successfully subscribed to {symbols} on {exchange} ({segment}) with mode {mode}")
             return True
         except Exception as e:
-            logger.error(f"Error subscribing to {symbol}: {str(e)}")
+            logger.error(f"Error subscribing to {symbols}: {str(e)}")
             return False
 
     def unsubscribe(self, symbol: str, exchange: str, segment: str, mode: int = 1) -> bool:
@@ -215,35 +215,39 @@ class AngelWebSocketClient:
         }
         return exchange_types.get(exchange.upper(), 1) 
         
-    def _get_token_list(self, symbol: str) -> List[Dict[str, List[str]]]:
-        tokens = get_token_from_symbol_FnO(symbol)
+    def _get_token_list(self, symbols: str) -> List[Dict[str, List[str]]]:
+        tokens = get_token_from_symbol_FnO(symbols)
         if not tokens:
-            logger.error(f"No tokens found for symbol: {symbol}")
+            logger.error(f"No tokens found for symbol: {symbols}")
             return []
         return tokens
 
-def get_token_from_symbol_FnO(symbol: str) -> List[str]:
+def get_token_from_symbol_FnO(symbols: List[str]) -> List[str]:
     try:
         with sqlite3.connect(db_filename) as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT DISTINCT Token FROM angelOne_scrip_data WHERE Symbol LIKE ?", (f'{symbol}%',))
-            results = [row[0] for row in cursor.fetchall()]
-        return results
+            tokens = []
+            for symbol in symbols:
+                cursor.execute("SELECT DISTINCT Token FROM angelOne_scrip_data WHERE Symbol LIKE ?", (f'{symbol}%',))
+                tokens.extend([row[0] for row in cursor.fetchall()])
+        print(len(tokens))
+        return tokens
     except sqlite3.Error as e:
         logger.error(f"Database error: {e}")
         return []
+
     
-def get_symbol_from_token_fno(token: str) -> str:
+def get_symbol_from_token_fno(tokens: str) -> str:
     try:
         with sqlite3.connect(db_filename) as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT DISTINCT Symbol FROM angelOne_scrip_data WHERE Token = ?", (token,))
+            cursor.execute("SELECT DISTINCT Symbol FROM angelOne_scrip_data WHERE Token = ?", (tokens,))
             result = cursor.fetchone()
         if result:
             symbol = result[0]
             return symbol
         else:
-            logger.info(f"No symbol found for token {token}")
+            logger.info(f"No symbol found for token {tokens}")
             return ""
     except sqlite3.Error as e:
         logger.error(f"Database error: {e}")

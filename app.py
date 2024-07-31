@@ -258,14 +258,6 @@ def emit_strategy_status():
             socketio.emit('strategy_update', status)
         time.sleep(1)  
 
-def run_strategy_in_thread(data):
-    try:
-        strategy.get_order_from_frontend(data, user_email=data.get('useremail', 'test@gmail.com'))
-        strategy.start(data)
-    except Exception as e:
-        print(f"Error in strategy execution: {str(e)}")
-        socketio.emit('strategy_error', {'error': str(e)})
-
 @socketio.on('connect')
 def handle_connect():
     print("Client connected")
