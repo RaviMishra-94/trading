@@ -11,11 +11,32 @@ from SmartApi.smartConnect import SmartConnect
 from logzero import logger
 from datetime import datetime, timezone
 from queue import Queue
+from collections import deque
 
 data_queue = Queue()
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'scrip_master.db')
+
+
+
+class RateMeasurer:
+    def __init__(self, window_size=100):
+        self.window_size = window_size
+        self.timestamps = deque(maxlen=window_size)
+
+    def add_timestamp(self):
+        self.timestamps.append(time.time())
+
+    def get_rate(self):
+        if len(self.timestamps) < 2:
+            return 0
+        elapsed_time = self.timestamps[-1] - self.timestamps[0]
+        if elapsed_time == 0:
+            return 0
+        return (len(self.timestamps) - 1) / elapsed_time
+
+rate_measurer = RateMeasurer()
 
 class WebsocketLoginManager:
     def __init__(self):
@@ -87,6 +108,7 @@ class AngelWebSocketClient:
         self.feed_token = login_manager.feed_token
         self.sws = None
         self.is_running = False
+        self.latest_prices = {}
         self.setup_websocket()
       
     def setup_websocket(self):
@@ -109,11 +131,15 @@ class AngelWebSocketClient:
         try:
             data = json.loads(message) if isinstance(message, str) else message
             transformed_data = transform_market_data(data)
-            logger.info(f"Received data: {transformed_data}")
+            # logger.info(f"Received data: {transformed_data}")
             # Put the transformed data into the shared queue
-            data_queue.put(transformed_data)
+            # data_queue.put(transformed_data)
+            self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
         except Exception as e:
             logger.error(f"Error processing message: {str(e)}")
+
+    def get_latest_price(self, instrument):
+        return self.latest_prices.get(instrument, None)
 
     def connect(self):
         if not self.sws:
