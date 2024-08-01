@@ -29,6 +29,7 @@ class Strategy():
         self.leg1_status = 'closed'
         self.leg2_status = 'closed' 
         self.order_data = {}
+        self.order_type = {}
         self.leg1_data = {}
         self.leg2_data = {}
         self.user_email = None
@@ -176,7 +177,7 @@ class Strategy():
         initial_alphaL2 = self.get_initial_alpha(instrumentL2)
 
         if initial_alphaL1 != initial_alphaL2:
-            return False, "Initial alphabets of the instruments do not match."
+            return False, "Index of the instruments do not match."
         
         self.instrument_initials = initial_alphaL1
         
@@ -191,6 +192,12 @@ class Strategy():
             'entryPriceL2': entryPriceL2,
             'lotsL1': lotsL1,
             'lotsL2': lotsL2,
+        }
+        self.order_type ={ # subsequent orders will be placed with the same order type as the initial order
+            'orderTypeL1': orderTypeL1,
+            'orderTypeL2': orderTypeL2,
+            'productTypeL1': productTypeL1,
+            'productTypeL2': productTypeL2
         }
 
         self.leg1_data = {
@@ -218,14 +225,14 @@ class Strategy():
 
         if not success:
             print(f"Failed to save order data: {message}")
-        print(self.order_data, self.leg1_data, self.leg2_data)
+        # print(self.order_data, self.leg1_data, self.leg2_data)
 
     def get_status(self):
         return {
             'leg1_status': self.leg1_status,
             'leg2_status': self.leg2_status,
             'order_data': self.order_data,
-            
+            'total_pnl': self.total_pnl 
         }
 
     def get_initial_alpha(self, instrument):
@@ -297,11 +304,11 @@ class Strategy():
         print(openL1, openL2)
         # Only proceed with cycles if both legs are open
         if self.order_data['adjustmentCycle'] == 'Cycle 1':
-            self.cycle(4)
+            self.cycle(1)
         elif self.order_data['adjustmentCycle'] == 'Cycle 2':
-            self.cycle(3)
-        elif self.order_data['adjustmentCycle'] == 'Cycle 3':
             self.cycle(2)
+        elif self.order_data['adjustmentCycle'] == 'Cycle 3':
+            self.cycle(3)
                 
     def check_leg_status(self, orderId):
         order_status = self.jainam_instance.getOrderBook(userID = "*****")
@@ -523,10 +530,18 @@ class Strategy():
             status = self.closing_leg1()
             if status is False:
                 print("Error closing leg 1.")
+                return False
+            else:
+                print("Leg 1 closed.")
+                return True
         elif leg_number == 2 and self.leg2_status == 'open':
             status = self.closing_leg2()
             if status is False:
                 print("Error closing leg 2.")
+                return False
+            else:
+                print("Leg 2 closed.")
+                return True
         else:
             print(f"Leg {leg_number} is not open. Cannot close.")
         
@@ -541,12 +556,20 @@ class Strategy():
                 print("Error closing leg 2.")
         if self.leg1_status == 'closed' and self.leg2_status == 'closed':
             print("All positions closed.")
+            self.clear_leg_data(1)
+            self.clear_leg_data(2)
+            return True, True
         elif self.leg1_status == 'open' and self.leg2_status == 'closed':
             print("Leg 1 still open. Closing leg 1.")
+            self.clear_leg_data(2)
+            return False, True
         elif self.leg1_status == 'closed' and self.leg2_status == 'open':
             print("Leg 2 still open. Closing leg 2.")
+            self.clear_leg_data(1)
+            return True, False
         else:
             print("Error closing all positions.")
+            return False, False
 
     def clear_leg_data(self, leg_number):
         if leg_number == 1:
@@ -672,7 +695,6 @@ class Strategy():
 
         return filtered_symbols
 
-    # adjustment methods Error in strategy execution: unsupported operand type(s) for *: 'float' and 'dict'
     def adjustment_profit_leg(self):
         print("Adjusting profit leg")
 
@@ -688,13 +710,16 @@ class Strategy():
                 new_quantity = new_lot_size * self.order_data['lotsL1']
                 instrumentL1 = new_leg_instrument
                 quantityL1 = new_quantity
+                orderTypeL1 = self.order_type['orderTypeL1']
+                productTypeL1 = self.order_type['productTypeL1']
                 self.leg1_data = {
                     'instrument': instrumentL1,
-                    'orderType': 'MARKET',
-                    'productType': 'NORMAL',
+                    'orderType': orderTypeL1,
+                    'productType': productTypeL1,
                     'quantity': quantityL1
                 }
                 status = self.open_new_leg(new_leg_instrument, new_quantity)
+                self.update_pnl()
                 if status is False:
                     print("Error opening new leg.")
             return True
@@ -706,11 +731,22 @@ class Strategy():
             if new_leg_instrument:
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL2']
+                instrumentL2 = new_leg_instrument
+                quantityL2 = new_quantity
+                orderTypeL2 = self.order_type['orderTypeL2']
+                productTypeL2 = self.order_type['productTypeL2']
+                self.leg2_data = {
+                    'instrument': instrumentL2,
+                    'orderType': orderTypeL2,
+                    'productType': productTypeL2,
+                    'quantity': quantityL2
+                }
                 status = self.open_new_leg(new_leg_instrument, new_quantity)
+                self.update_pnl()
                 if status is False:
                     print("Error opening new leg.")
             return True
-
+        
         return False
 
 
@@ -727,7 +763,19 @@ class Strategy():
             if new_leg_instrument:
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL1']
+                instrumentL1 = new_leg_instrument
+                quantityL1 = new_quantity
+                orderTypeL1 = self.order_type['orderTypeL1']
+                productTypeL1 = self.order_type['productTypeL1']
+                self.leg1_data = {
+                    'instrument': instrumentL1,
+                    'orderType': orderTypeL1,
+                    'productType': productTypeL1,
+                    'quantity': quantityL1
+                }
+
                 status = self.open_new_leg(new_leg_instrument, new_quantity)
+                self.update_pnl()
                 if status is False:
                     print("Error opening new leg.")
             return True
@@ -739,7 +787,18 @@ class Strategy():
             if new_leg_instrument:
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL2']
+                instrumentL2 = new_leg_instrument
+                quantityL2 = new_quantity
+                orderTypeL2 = self.order_type['orderTypeL2']
+                productTypeL2 = self.order_type['productTypeL2']    
+                self.leg2_data = {
+                    'instrument': instrumentL2,
+                    'orderType': orderTypeL2,
+                    'productType': productTypeL2,
+                    'quantity': quantityL2
+                }
                 status = self.open_new_leg(new_leg_instrument, new_quantity)
+                self.update_pnl()
                 if status is False:
                     print("Error opening new leg.")
             return True
@@ -748,6 +807,7 @@ class Strategy():
     
     def update_pnl(self):
         self.unrealized_pnl = self.calculate_unrealized_pnl()
+        self.realized_pnl = self.calculate_realized_pnl()
         self.total_pnl = self.realized_pnl + self.unrealized_pnl
         print(f"Current P&L - Realized: {self.realized_pnl}, Unrealized: {self.unrealized_pnl}, Total: {self.total_pnl}")
 
@@ -755,34 +815,44 @@ class Strategy():
         unrealized = 0
         if self.leg1_status == 'open':
             current_price = self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument'])
-            unrealized += (self.leg1_data['entryPrice'] - current_price) * self.leg1_data['quantity'] * self.order_data['lotsL1']
+            unrealized += (self.leg1_data['entryPrice'] - current_price) * self.leg1_data['quantity'] # quantity already have lot size multiplied
         if self.leg2_status == 'open':
             current_price = self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument'])
-            unrealized += (self.leg2_data['entryPrice'] - current_price) * self.leg2_data['quantity'] * self.order_data['lotsL2']
+            unrealized += (self.leg2_data['entryPrice'] - current_price) * self.leg2_data['quantity'] # quantity already have lot size multiplied
         return unrealized
+    
+    def calculate_realized_pnl(self):
+        realized = 0
+        if self.leg1_status == 'closed':
+            realized += (self.leg1_data['entryPrice'] - self.leg1_data['exitPrice']) * self.leg1_data['quantity']
+        if self.leg2_status == 'closed':
+            realized += (self.leg2_data['entryPrice'] - self.leg2_data['exitPrice']) * self.leg2_data['quantity']
+        return realized
     
     def check_target_or_stoploss(self):
         target = self.order_data['target']
         max_loss = self.order_data['maxLoss']
         
         if target['type'] == 'Percentage':
-            target_value = self.order_data['initial_position_value'] * (target['value'] / 100)
+            total_entry_value = self.order_data['entryPriceL1'] * self.leg1_data['quantity'] + self.order_data['entryPriceL2'] * self.leg2_data['quantity']
+            target_value = total_entry_value * (target['value'] / 100)
         else:  # MTM
             target_value = target['value']
         
         if max_loss['type'] == 'Percentage':
-            max_loss_value = self.order_data['initial_position_value'] * (max_loss['value'] / 100)
+            total_entry_value = self.order_data['entryPriceL1'] * self.leg1_data['quantity'] + self.order_data['entryPriceL2'] * self.leg2_data['quantity']
+            max_loss_value = total_entry_value * (max_loss['value'] / 100)
         else:  # MTM
             max_loss_value = max_loss['value']
         
         if self.total_pnl >= target_value:
             print(f"Target reached: {self.total_pnl}")
-            return 'target'
+            return True
         elif self.total_pnl <= -max_loss_value:
             print(f"Stop loss reached: {self.total_pnl}")
-            return 'stoploss'
-        return None
-            
+            return True
+        return False
+
 
 # get the lot size of the instrument from the database(angelone table)
 def get_lot_size(instrument):
