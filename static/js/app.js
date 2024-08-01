@@ -33,6 +33,7 @@ function initializePageFunctionality() {
     initializeInstrumentSearch();
     initializeMaxLossTargetTabs();
     initializeFormSubmission();
+    initializeStrategyActions();  // New line added
 }
 
 // Initialize instrument search
@@ -183,6 +184,66 @@ function initializeFormSubmission() {
             }
         });
     }
+}
+
+// function to handle strategy actions
+async function handleStrategyAction(action) {
+    let url;
+    let confirmMessage;
+    switch (action) {
+        case 'close-l1':
+            url = '/jainam/close-l1';
+            confirmMessage = 'Are you sure you want to close Leg 1?';
+            break;
+        case 'close-l2':
+            url = '/jainam/close-l2';
+            confirmMessage = 'Are you sure you want to close Leg 2?';
+            break;
+        case 'close-position':
+            url = '/jainam/stop-strategy';
+            confirmMessage = 'Are you sure you want to close the entire position?';
+            break;
+        default:
+            console.error('Unknown action:', action);
+            return;
+    }
+
+    // Show confirmation dialog
+    if (!confirm(confirmMessage)) {
+        return; // If user cancels, do nothing
+    }
+
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+        });
+        const result = await response.json();
+        if (response.ok) {
+            alert(`Action ${action} performed successfully`);
+            // Optionally, update the UI here
+        } else {
+            alert('Failed to perform action: ' + result.message);
+        }
+    } catch (error) {
+        console.error('Error performing action:', error);
+        alert('An error occurred. Please try again.');
+    }
+}
+
+// function to set up event listeners for strategy action buttons
+function initializeStrategyActions() {
+    document.querySelectorAll('.close-l1').forEach(button => {
+        button.addEventListener('click', () => handleStrategyAction('close-l1'));
+    });
+    document.querySelectorAll('.close-l2').forEach(button => {
+        button.addEventListener('click', () => handleStrategyAction('close-l2'));
+    });
+    document.querySelectorAll('.close-position').forEach(button => {
+        button.addEventListener('click', () => handleStrategyAction('close-position'));
+    });
 }
 
 // Event listener for navigation and logout

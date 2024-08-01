@@ -211,17 +211,20 @@ def start_strategy():
 
 @app.route('/jainam/stop-strategy', methods=['POST'])
 def stop_strategy():
+    print('request to stop strategy')
     success = strategy.stop_cycle()
     # return jsonify({'status': 'Strategy stopped successfully', 'closingL1': closingL1, 'closingL2': closingL2})
     return jsonify({'sucess': success})
 
 @app.route('/jainam/close-l1', methods=['POST'])
 def close_l1():
+    print('request to close leg 1')
     closingL1 = strategy.close_leg(1)
     return jsonify({'status': 'Leg 1 closed successfully', 'closingL1': closingL1})
 
 @app.route('/jainam/close-l2', methods=['POST'])
 def close_l2():
+    print('request to close leg 2')
     closingL2 = strategy.close_leg(2)
     return jsonify({'status': 'Leg 2 closed successfully', 'closingL2': closingL2})
 
