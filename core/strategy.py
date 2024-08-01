@@ -715,7 +715,7 @@ class Strategy():
         ltpL1 = self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument'])
         ltpL2 = self.get_ltp([self.leg2_data['instrument']]).get(self.leg2_data['instrument'])
 
-        if ltpL1 <= float(self.order_data['adjustement']) * ltpL2:
+        if ltpL1 >= float(self.order_data['adjustement']) * ltpL2:
             self.close_leg(1)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
@@ -737,7 +737,7 @@ class Strategy():
                     print("Error opening new leg.")
             return True
 
-        if ltpL2 <= float(self.order_data['adjustement']) * ltpL1:
+        if ltpL2 >= float(self.order_data['adjustement']) * ltpL1:
             self.close_leg(2)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
