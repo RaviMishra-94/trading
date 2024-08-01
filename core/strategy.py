@@ -716,6 +716,8 @@ class Strategy():
         ltpL1 = self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument'])
         ltpL2 = self.get_ltp([self.leg2_data['instrument']]).get(self.leg2_data['instrument'])
 
+        print(self.leg1_data['instrument'], "price:", ltpL1, self.leg2_data['instrument'], "price:", ltpL2)
+
         if ltpL1 >= float(self.order_data['adjustement']) * ltpL2:
             self.close_leg(1)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
