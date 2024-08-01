@@ -217,9 +217,9 @@ def close_l2():
     closingL2 = strategy.close_leg(2)
     return jsonify({'status': 'Leg 2 closed successfully', 'closingL2': closingL2})
 
-@app.route('/jainam/get-strategy-status', methods=['GET'])
-def get_strategy_status():
-    return jsonify(strategy.get_status())
+# @app.route('/jainam/get-strategy-status', methods=['GET'])
+# def get_strategy_status():
+#     return jsonify(strategy.get_status())
 
 @app.route('/subscribe', methods=['POST'])
 def subscribe():
