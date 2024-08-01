@@ -634,6 +634,7 @@ class Strategy():
 
             # Process LTP calls in batches
             new_leg_prices = {}
+            self.ws_client.latest_prices.clear()
             for i in range(0, len(opposite_type_instruments), BATCH_SIZE):
                 batch = opposite_type_instruments[i:i+BATCH_SIZE]
                 batch_prices = self.get_ltp(batch)

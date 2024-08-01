@@ -16,7 +16,7 @@ class MockStrategy():
         self.ws_client = AngelWebSocketClient(self.login_manager)
         self.leg1_status = 'open'
         self.leg2_status = 'closed'
-        self.leg1_data = {'instrument': 'BANKNIFTY31JUL2452500CE'}
+        self.leg1_data = {'instrument': 'BANKNIFTY07AUG2453300CE'}
         self.leg2_data = {}
         self.instrument_initials = 'BANKNIFTY'
 
@@ -73,6 +73,7 @@ class MockStrategy():
 
             # Process LTP calls in batches
             new_leg_prices = {}
+            self.ws_client.latest_prices.clear()
             for i in range(0, len(opposite_type_instruments), BATCH_SIZE):
                 batch = opposite_type_instruments[i:i+BATCH_SIZE]
                 batch_prices = self.get_ltp(batch)
