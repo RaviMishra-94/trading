@@ -178,7 +178,14 @@ def prepare_token_request(url, code=None, **kwargs):
     body = urlencode(params)
     return url, headers, body
 
+########## above is the code for login and authentication ##########
+########## below is the code for strategy execution and emiting data to frontend ##########
+
 strategy = Strategy()  
+
+def start_websocket_client():
+    strategy.initialize_websocket()
+
 def run_strategy_in_thread(data):
     try:
         
@@ -204,8 +211,9 @@ def start_strategy():
 
 @app.route('/jainam/stop-strategy', methods=['POST'])
 def stop_strategy():
-    closingL1, closingL2 = strategy.close_all_positions()
-    return jsonify({'status': 'Strategy stopped successfully', 'closingL1': closingL1, 'closingL2': closingL2})
+    success = strategy.stop_cycle()
+    # return jsonify({'status': 'Strategy stopped successfully', 'closingL1': closingL1, 'closingL2': closingL2})
+    return jsonify({'sucess': success})
 
 @app.route('/jainam/close-l1', methods=['POST'])
 def close_l1():
@@ -217,10 +225,7 @@ def close_l2():
     closingL2 = strategy.close_leg(2)
     return jsonify({'status': 'Leg 2 closed successfully', 'closingL2': closingL2})
 
-# @app.route('/jainam/get-strategy-status', methods=['GET'])
-# def get_strategy_status():
-#     return jsonify(strategy.get_status())
-
+# to test websocket externally
 @app.route('/subscribe', methods=['POST'])
 def subscribe():
     if not strategy.ws_client:
@@ -240,6 +245,7 @@ def subscribe():
     else:
         return jsonify({"error": "Subscription failed"}), 500
 
+# to test websocket externally
 @app.route('/unsubscribe', methods=['POST'])
 def unsubscribe():
     if not strategy.ws_client:
@@ -259,10 +265,8 @@ def unsubscribe():
     else:
         return jsonify({"error": "Unsubscription failed"}), 500
     
-def start_websocket_client():
-    strategy.initialize_websocket()
-
-@app.route('/get-ltp', methods=['POST'])   # TEST
+# to test get_ltp in strategy
+@app.route('/get-ltp', methods=['POST'])  
 def get_ltp():
     data = request.json
     symbol = data.get('symbol')
@@ -270,6 +274,7 @@ def get_ltp():
     ltp = strategy.get_ltp(symbol)
     return jsonify({"ltp": ltp})
 
+# emit strategy status to frontend
 def emit_strategy_status():
     while True:
         if strategy:
@@ -285,13 +290,6 @@ def handle_connect():
 def handle_disconnect():
     print("Client disconnected")
 
-@socketio.on('subscribe_to_strategy')
-def handle_subscribe(data):
-    user_email = data.get('user_email')
-    if user_email:
-        emit('subscribed', {'message': 'Subscribed to strategy updates'})
-    else:
-        emit('error', {'message': 'User email not provided'})
 
 if __name__ == '__main__':
     flask_thread = threading.Thread(target=app.run, kwargs={'port': 5000})
@@ -304,4 +302,5 @@ if __name__ == '__main__':
         while True:
             pass
     except KeyboardInterrupt:
+        strategy.ws_client.disconnect()
         print("Shutting down...")

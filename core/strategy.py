@@ -34,6 +34,7 @@ class Strategy():
         self.leg2_data = {}
         self.user_email = None
         self.instrument_initials = None
+        self.stop_cycle_flag = False
         self.realized_pnl = 0
         self.unrealized_pnl = 0
         self.total_pnl = 0
@@ -331,11 +332,17 @@ class Strategy():
 
     # dynamic cycle
     def cycle(self, no_of_adjustments):
-        print(f"Executing Cycle{5-int(no_of_adjustments)}")
+        print(f"Executing Cycle{no_of_adjustments}")
         true_count = 0
         max_true_count = 5 - int(no_of_adjustments)
 
         while true_count < max_true_count:
+            # Check if the cycle stop has been requested
+            if self.stop_cycle_flag:
+                print("Cycle stop detected. Exiting cycle.")
+                self.close_all_positions()
+                return
+            
             # Check if current time has reached or passed the exit time
             if datetime.now() >= self.order_data['exitTime']:
                 print("Exit time reached. Closing all positions and exiting cycle.")
@@ -359,6 +366,12 @@ class Strategy():
         print(f"Cycle 1 completed. Total successful adjustments: {true_count}")
         
         while True:
+            # Check if the cycle stop has been requested
+            if self.stop_cycle_flag:
+                print("Cycle stop detected. Exiting cycle.")
+                self.close_all_positions()
+                return
+            
             if datetime.now() >= self.order_data['exitTime']:
                 print("Exit time reached. Closing all positions and exiting cycle.")
                 self.close_all_positions()
@@ -377,6 +390,15 @@ class Strategy():
 
         print("Cycle completed. Closing all positions.")
         self.close_all_positions()
+
+    def stop_cycle(self):
+        """
+        This method sets the stop_cycle_flag to True, which will stop the cycle when called externally.
+        """
+        self.stop_cycle_flag = True
+        print("Cycle stop requested.")
+        return True
+        
 
     # places the order for the legs
     def place_order(self, transactionType, instrument, orderType, productType, quantity):
