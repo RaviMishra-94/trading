@@ -1,13 +1,22 @@
 // Global variables
 let isAuthenticated = false;
 let user = null;
+let socket = null;
+let strategies = {};
 
 // Helper function to load HTML content
 async function loadContent(page) {
-    const response = await fetch(`/get_content/${page}`);
-    const content = await response.text();
-    document.getElementById('content').innerHTML = content;
-    initializePageFunctionality();
+    try {
+        const response = await fetch(`/get_content/${page}`);
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const content = await response.text();
+        document.getElementById('content').innerHTML = content;
+        initializePageFunctionality();
+    } catch (error) {
+        console.error("Error loading content:", error);
+    }
 }
 
 // Check authentication status
@@ -28,12 +37,98 @@ async function checkAuth() {
     }
 }
 
+// Initialize socket connection
+function initializeSocket() {
+    if (typeof io === 'undefined') {
+        console.error('Socket.IO is not loaded. Make sure you have included the Socket.IO client library.');
+        return;
+    }
+
+    if (!socket) {
+        try {
+            socket = io();
+            
+            socket.on('connect', () => {
+                console.log('Connected to server');
+            });
+
+            socket.on('strategy_update', (data) => {
+                updateStrategyData(data);
+            });
+        } catch (error) {
+            console.error('Error initializing socket:', error);
+        }
+    }
+}
+
+function updateStrategyData(data) {
+    const { strategy_id, status } = data;
+    strategies[strategy_id] = status;
+    updateStrategiesTable();
+}
+
+// Function to create and update the strategies table
+function updateStrategiesTable() {
+    const table = document.getElementById('strategiesTable');
+    if (!table) return;
+
+    table.innerHTML = '';
+    const thead = document.createElement('thead');
+    thead.innerHTML = `
+        <tr>
+            <th class="text-center">Sr.</th>
+            <th>Strategy ID</th>
+            <th>Leg1 Instrument</th>
+            <th>Leg1 QTY</th>
+            <th>Leg1 Entry Price</th>
+            <th>Leg1 LTP</th>
+            <th>Leg2 Instrument</th>
+            <th>Leg2 QTY</th>
+            <th>Leg2 Entry Price</th>
+            <th>Leg2 LTP</th>
+            <th>Max Loss</th>
+            <th>Target</th>
+            <th class="text-center actions-column">Actions</th>
+        </tr>
+    `;
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    Object.entries(strategies).forEach(([strategyId, status], index) => {
+        const row = document.createElement('tr');
+        row.setAttribute('data-strategy-id', strategyId);
+        row.innerHTML = `
+            <td class="text-center">${index + 1}</td>
+            <td>${strategyId}</td>
+            <td>${status.leg1_data.instrument}</td>
+            <td class="text-center">${status.leg1_data.quantity}</td>
+            <td class="text-center">${status.order_data.entryPriceL1}</td>
+            <td class="text-center">${status.leg1_data.ltp || 'N/A'}</td>
+            <td>${status.leg2_data.instrument}</td>
+            <td class="text-center">${status.leg2_data.quantity}</td>
+            <td class="text-center">${status.order_data.entryPriceL2}</td>
+            <td class="text-center">${status.leg2_data.ltp || 'N/A'}</td>
+            <td class="text-center">${status.order_data.maxLoss.value} ${status.order_data.maxLoss.type}</td>
+            <td class="text-center">${status.order_data.target.value} ${status.order_data.target.type}</td>
+            <td class="text-center action-buttons">
+                <button class="btn btn-warning btn-sm close-l1" data-strategy-id="${strategyId}">Close leg 1</button>
+                <button class="btn btn-warning btn-sm close-l2" data-strategy-id="${strategyId}">Close leg 2</button>
+                <button class="btn btn-danger btn-sm close-position" data-strategy-id="${strategyId}">Close position</button>
+            </td>
+        `;
+        tbody.appendChild(row);
+    });
+    table.appendChild(tbody);
+}
+
+
 // Initialize page-specific functionality
 function initializePageFunctionality() {
     initializeInstrumentSearch();
     initializeMaxLossTargetTabs();
     initializeFormSubmission();
-    initializeStrategyActions();  // New line added
+    initializeStrategyActions();
+    updateStrategiesTable();  // Initial table creation
 }
 
 // Initialize instrument search
@@ -172,9 +267,8 @@ function initializeFormSubmission() {
                 const result = await response.json();
                 console.log('Server response:', result);
 
-                // Handle response (e.g., show a success message)
                 if (response.ok) {
-                    alert('Strategy started successfully!');
+                    alert(`Strategy started successfully! Strategy ID: ${result.strategy_id}`);
                 } else {
                     alert('Failed to start strategy: ' + result.message);
                 }
@@ -187,7 +281,7 @@ function initializeFormSubmission() {
 }
 
 // function to handle strategy actions
-async function handleStrategyAction(action) {
+async function handleStrategyAction(action, strategyId) {
     let url;
     let confirmMessage;
     switch (action) {
@@ -208,9 +302,8 @@ async function handleStrategyAction(action) {
             return;
     }
 
-    // Show confirmation dialog
     if (!confirm(confirmMessage)) {
-        return; // If user cancels, do nothing
+        return;
     }
 
     try {
@@ -219,11 +312,15 @@ async function handleStrategyAction(action) {
             headers: {
                 'Content-Type': 'application/json',
             },
+            body: JSON.stringify({ strategy_id: strategyId }),
         });
         const result = await response.json();
         if (response.ok) {
-            alert(`Action ${action} performed successfully`);
-            // Optionally, update the UI here
+            alert(`Action ${action} performed successfully for strategy ${strategyId}`);
+            if (action === 'close-position') {
+                delete strategies[strategyId];
+                updateStrategiesTable();
+            }
         } else {
             alert('Failed to perform action: ' + result.message);
         }
@@ -235,15 +332,26 @@ async function handleStrategyAction(action) {
 
 // function to set up event listeners for strategy action buttons
 function initializeStrategyActions() {
-    document.querySelectorAll('.close-l1').forEach(button => {
-        button.addEventListener('click', () => handleStrategyAction('close-l1'));
+    document.getElementById('strategiesTable').addEventListener('click', (e) => {
+        if (e.target.classList.contains('close-l1') || 
+            e.target.classList.contains('close-l2') || 
+            e.target.classList.contains('close-position')) {
+            const action = e.target.classList[2]; // 'close-l1', 'close-l2', or 'close-position'
+            const strategyId = e.target.getAttribute('data-strategy-id');
+            handleStrategyAction(action, strategyId);
+        }
     });
-    document.querySelectorAll('.close-l2').forEach(button => {
-        button.addEventListener('click', () => handleStrategyAction('close-l2'));
-    });
-    document.querySelectorAll('.close-position').forEach(button => {
-        button.addEventListener('click', () => handleStrategyAction('close-position'));
-    });
+
+    const killAllPositionsButton = document.getElementById('killAllPositions');
+    if (killAllPositionsButton) {
+        killAllPositionsButton.addEventListener('click', async () => {
+            if (confirm('Are you sure you want to close all positions?')) {
+                for (const strategyId in strategies) {
+                    await handleStrategyAction('close-position', strategyId);
+                }
+            }
+        });
+    }
 }
 
 // Event listener for navigation and logout
