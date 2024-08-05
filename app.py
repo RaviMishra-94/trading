@@ -186,8 +186,7 @@ def prepare_token_request(url, code=None, **kwargs):
 strategy_manager = StrategyManager()
 
 def start_websocket_client():
-    for strategy in strategy_manager.strategies.values():
-        strategy['strategy'].initialize_websocket()
+    Strategy().initialize_websocket()
 
 @app.route('/jainam/start-strategy', methods=['POST'])
 def start_strategy():
