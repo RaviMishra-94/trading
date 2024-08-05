@@ -14,7 +14,7 @@ db_filename = os.path.join(script_dir, 'websocket_angelone_FnO', 'scrip_master.d
 class Strategy():
     def __init__(self) :
         self.login_manager = WebsocketLoginManager()
-        # self.ws_client = AngelWebSocketClient(self.login_manager)
+        self.ws_client = AngelWebSocketClient(self.login_manager)
         self.ws_client = None
         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
         self.credentials_dir = os.path.join(self.root_dir, 'credentials')
@@ -54,19 +54,16 @@ class Strategy():
         return self.ws_client.latest_prices
 
     def initialize_websocket(self):
-        if self.ws_client is None:
-            self.ws_client = AngelWebSocketClient(self.login_manager)
-            max_retries = 3
-            for attempt in range(max_retries):
-                try:
-                    self.ws_client.connect()
-                    print("WebSocket connected successfully")
-                    break
-                except Exception as e:
-                    print(f"WebSocket connection attempt {attempt + 1} failed: {str(e)}")
-                    if attempt == max_retries - 1:
-                        print("Failed to connect to WebSocket after maximum retries")
-                        raise
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                self.ws_client.connect()
+                print("WebSocket connected successfully")
+                break
+            except Exception as e:
+                print(f"WebSocket connection attempt {attempt + 1} failed: {str(e)}")
+                if attempt == max_retries - 1:
+                    print("Failed to connect to WebSocket after maximum retries")
 
     # load credentials from the credentials file
     def load_credentials(self):
@@ -255,7 +252,7 @@ class Strategy():
                 return
 
             print("Preparing to start strategy")
-            self.initialize_websocket()  # Ensure WebSocket is initialized before starting
+            # self.initialize_websocket()  # Ensure WebSocket is initialized before starting
             time.sleep(1)
             # self.get_order_from_frontend(frontend_order, self.user_email)
             self.get_order_from_frontend(data, user_email=data.get('useremail', 'test@gmail.com'))
