@@ -184,8 +184,7 @@ def prepare_token_request(url, code=None, **kwargs):
 ########## below is the code for strategy execution and emiting data to frontend ##########
 
 strategy_manager = StrategyManager()
-strategy_jainam= Strategy()
-    
+
 
 @app.route('/jainam/start-strategy', methods=['POST'])
 def start_strategy():
@@ -198,7 +197,7 @@ def start_strategy():
             return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
 
     strategy_id = str(uuid.uuid4())
-    strategy_jainam.initialize_websocket()
+    Strategy().initialize_websocket()
     time.sleep(1)
     strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
 
