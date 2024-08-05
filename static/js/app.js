@@ -78,16 +78,17 @@ function updateStrategiesTable() {
         <tr>
             <th class="text-center">Sr.</th>
             <th>Strategy ID</th>
+            <th>Leg1 Status</th>
             <th>Leg1 Instrument</th>
             <th>Leg1 QTY</th>
             <th>Leg1 Entry Price</th>
-            <th>Leg1 LTP</th>
+            <th>Leg2 Status</th>
             <th>Leg2 Instrument</th>
             <th>Leg2 QTY</th>
             <th>Leg2 Entry Price</th>
-            <th>Leg2 LTP</th>
             <th>Max Loss</th>
             <th>Target</th>
+            <th>Total PNL</th>
             <th class="text-center actions-column">Actions</th>
         </tr>
     `;
@@ -100,16 +101,17 @@ function updateStrategiesTable() {
         row.innerHTML = `
             <td class="text-center">${index + 1}</td>
             <td>${strategyId}</td>
+            <td>${status.leg1_status}</td>
             <td>${status.leg1_data.instrument}</td>
             <td class="text-center">${status.leg1_data.quantity}</td>
             <td class="text-center">${status.order_data.entryPriceL1}</td>
-            <td class="text-center">${status.leg1_data.ltp || 'N/A'}</td>
+            <td>${status.leg2_status}</td>
             <td>${status.leg2_data.instrument}</td>
             <td class="text-center">${status.leg2_data.quantity}</td>
             <td class="text-center">${status.order_data.entryPriceL2}</td>
-            <td class="text-center">${status.leg2_data.ltp || 'N/A'}</td>
             <td class="text-center">${status.order_data.maxLoss.value} ${status.order_data.maxLoss.type}</td>
             <td class="text-center">${status.order_data.target.value} ${status.order_data.target.type}</td>
+            <td class="text-center">${status.total_pnl.toFixed(2)}</td>
             <td class="text-center action-buttons">
                 <button class="btn btn-warning btn-sm close-l1" data-strategy-id="${strategyId}">Close leg 1</button>
                 <button class="btn btn-warning btn-sm close-l2" data-strategy-id="${strategyId}">Close leg 2</button>
@@ -378,4 +380,5 @@ document.addEventListener('click', async (e) => {
 // Initialize the app
 window.addEventListener('load', () => {
     checkAuth();
+    initializeSocket();
 });

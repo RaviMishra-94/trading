@@ -185,9 +185,6 @@ def prepare_token_request(url, code=None, **kwargs):
 
 strategy_manager = StrategyManager()
 
-def start_websocket_client():
-    Strategy().initialize_websocket()
-
 @app.route('/jainam/start-strategy', methods=['POST'])
 def start_strategy():
     data = request.json
@@ -199,10 +196,9 @@ def start_strategy():
             return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
 
     strategy_id = str(uuid.uuid4())
-    strategy_manager.create_strategy(strategy_id, data.get('useremail', 'test@gmail.com'))
-    strategy_manager.start_strategy(strategy_id, data)
+    strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
 
-    return jsonify({'status': 'Strategy started successfully', 'strategy_id': strategy_id})
+    return jsonify({'status': 'Strategy created and started successfully', 'strategy_id': strategy_id})
 
 @app.route('/jainam/stop-strategy', methods=['POST'])
 def stop_strategy():
@@ -234,73 +230,6 @@ def close_l2():
     closing_l2 = strategy_manager.close_leg(strategy_id, 2)
     return jsonify({'status': 'Leg 2 closed successfully', 'closing_l2': closing_l2})
 
-# to test websocket externally
-@app.route('/subscribe', methods=['POST'])
-def subscribe():
-    strategy_id = request.json.get('strategy_id')
-    if not strategy_id:
-        return jsonify({"error": "Missing strategy_id"}), 400
-
-    strategy = strategy_manager.get_strategy(strategy_id)
-    if not strategy or not strategy.ws_client:
-        return jsonify({"error": "Strategy or WebSocket client not found"}), 500
-
-    data = request.json
-    symbol = data.get('symbol')
-    exchange = data.get('exchange')
-    segment = data.get('segment')
-    mode = data.get('mode', 1)
-
-    if not all([symbol, exchange, segment]):
-        return jsonify({"error": "Missing required parameters"}), 400
-
-    if strategy.ws_client.subscribe(symbol, exchange, segment, mode):
-        return jsonify({"message": f"Subscribed to {symbol} on {exchange} ({segment})"}), 200
-    else:
-        return jsonify({"error": "Subscription failed"}), 500
-
-# to test websocket externally
-@app.route('/unsubscribe', methods=['POST'])
-def unsubscribe():
-    strategy_id = request.json.get('strategy_id')
-    if not strategy_id:
-        return jsonify({"error": "Missing strategy_id"}), 400
-
-    strategy = strategy_manager.get_strategy(strategy_id)
-    if not strategy or not strategy.ws_client:
-        return jsonify({"error": "Strategy or WebSocket client not found"}), 500
-
-    data = request.json
-    symbol = data.get('symbol')
-    exchange = data.get('exchange')
-    segment = data.get('segment')
-    mode = data.get('mode', 1)
-
-    if not all([symbol, exchange, segment]):
-        return jsonify({"error": "Missing required parameters"}), 400
-
-    if strategy.ws_client.unsubscribe(symbol, exchange, segment, mode):
-        return jsonify({"message": f"Unsubscribed from {symbol} on {exchange} ({segment})"}), 200
-    else:
-        return jsonify({"error": "Unsubscription failed"}), 500
-    
-# to test get_ltp in strategy
-@app.route('/get-ltp', methods=['POST'])  
-def get_ltp():
-    strategy_id = request.json.get('strategy_id')
-    if not strategy_id:
-        return jsonify({"error": "Missing strategy_id"}), 400
-
-    strategy = strategy_manager.get_strategy(strategy_id)
-    if not strategy:
-        return jsonify({"error": "Strategy not found"}), 500
-
-    data = request.json
-    symbol = data.get('symbol')
-   
-    ltp = strategy.get_ltp(symbol)
-    return jsonify({"ltp": ltp})
-
 # emit strategy status to frontend
 def emit_strategy_status():
     while True:
@@ -325,13 +254,81 @@ if __name__ == '__main__':
     flask_thread = threading.Thread(target=app.run, kwargs={'port': 5000})
     flask_thread.start()
 
-    start_websocket_client()
     socketio.start_background_task(emit_strategy_status)
     
     try:
         while True:
             pass
     except KeyboardInterrupt:
-        for strategy_info in strategy_manager.strategies.values():
-            strategy_info['strategy'].ws_client.disconnect()
+        for strategy_id in list(strategy_manager.strategies.keys()):
+            strategy_manager.cleanup_strategy(strategy_id)
         print("Shutting down...")
+
+
+####################################to be used when logic is implemented####################################
+# to test websocket externally
+# @app.route('/subscribe', methods=['POST'])
+# def subscribe():
+#     strategy_id = request.json.get('strategy_id')
+#     if not strategy_id:
+#         return jsonify({"error": "Missing strategy_id"}), 400
+
+#     strategy = strategy_manager.get_strategy(strategy_id)
+#     if not strategy or not strategy.ws_client:
+#         return jsonify({"error": "Strategy or WebSocket client not found"}), 500
+
+#     data = request.json
+#     symbol = data.get('symbol')
+#     exchange = data.get('exchange')
+#     segment = data.get('segment')
+#     mode = data.get('mode', 1)
+
+#     if not all([symbol, exchange, segment]):
+#         return jsonify({"error": "Missing required parameters"}), 400
+
+#     if strategy.ws_client.subscribe(symbol, exchange, segment, mode):
+#         return jsonify({"message": f"Subscribed to {symbol} on {exchange} ({segment})"}), 200
+#     else:
+#         return jsonify({"error": "Subscription failed"}), 500
+
+# to test websocket externally
+# @app.route('/unsubscribe', methods=['POST'])
+# def unsubscribe():
+#     strategy_id = request.json.get('strategy_id')
+#     if not strategy_id:
+#         return jsonify({"error": "Missing strategy_id"}), 400
+
+#     strategy = strategy_manager.get_strategy(strategy_id)
+#     if not strategy or not strategy.ws_client:
+#         return jsonify({"error": "Strategy or WebSocket client not found"}), 500
+
+#     data = request.json
+#     symbol = data.get('symbol')
+#     exchange = data.get('exchange')
+#     segment = data.get('segment')
+#     mode = data.get('mode', 1)
+
+#     if not all([symbol, exchange, segment]):
+#         return jsonify({"error": "Missing required parameters"}), 400
+
+#     if strategy.ws_client.unsubscribe(symbol, exchange, segment, mode):
+#         return jsonify({"message": f"Unsubscribed from {symbol} on {exchange} ({segment})"}), 200
+#     else:
+#         return jsonify({"error": "Unsubscription failed"}), 500
+
+# to test get_ltp in strategy
+# @app.route('/get-ltp', methods=['POST'])  
+# def get_ltp():
+#     strategy_id = request.json.get('strategy_id')
+#     if not strategy_id:
+#         return jsonify({"error": "Missing strategy_id"}), 400
+
+#     strategy = strategy_manager.get_strategy(strategy_id)
+#     if not strategy:
+#         return jsonify({"error": "Strategy not found"}), 500
+
+#     data = request.json
+#     symbol = data.get('symbol')
+   
+#     ltp = strategy.get_ltp(symbol)
+#     return jsonify({"ltp": ltp})

@@ -5,14 +5,17 @@ class StrategyManager:
     def __init__(self):
         self.strategies = {}
 
-    def create_strategy(self, strategy_id, user_email):
+    def create_and_start_strategy(self, strategy_id, user_email, data):
         strategy = Strategy()
         self.strategies[strategy_id] = {
             'strategy': strategy,
             'user_email': user_email,
             'thread': None
         }
-        return strategy
+        thread = Thread(target=self._run_strategy, args=(strategy_id, strategy, data))
+        thread.start()
+        self.strategies[strategy_id]['thread'] = thread
+
 
     def get_strategy(self, strategy_id):
         return self.strategies.get(strategy_id, {}).get('strategy')
@@ -21,25 +24,20 @@ class StrategyManager:
         if strategy_id in self.strategies:
             del self.strategies[strategy_id]
 
-    def start_strategy(self, strategy_id, data):
-        strategy_info = self.strategies.get(strategy_id)
-        if strategy_info:
-            strategy = strategy_info['strategy']
-            thread = Thread(target=self._run_strategy, args=(strategy, data))
-            thread.start()
-            strategy_info['thread'] = thread
-
-    def _run_strategy(self, strategy, data):
+    def _run_strategy(self, strategy_id, strategy, data):
         try:
-            strategy.get_order_from_frontend(data, user_email=data.get('useremail', 'test@gmail.com'))
             strategy.start(data)
         except Exception as e:
             print(f"Error in strategy execution: {str(e)}")
+        finally:
+            self.cleanup_strategy(strategy_id)
 
     def stop_strategy(self, strategy_id):
         strategy = self.get_strategy(strategy_id)
         if strategy:
-            return strategy.stop_cycle()
+            success = strategy.stop_cycle()
+            self.cleanup_strategy(strategy_id)
+            return success
         return False
 
     def close_leg(self, strategy_id, leg_number):
@@ -53,3 +51,21 @@ class StrategyManager:
         if strategy:
             return strategy.get_status()
         return None
+    
+    def cleanup_strategy(self, strategy_id):
+        strategy_info = self.strategies.get(strategy_id)
+        if strategy_info:
+            strategy = strategy_info['strategy']
+            strategy.cleanup()
+            del self.strategies[strategy_id]
+    
+
+    
+
+    
+
+    
+
+    
+
+    

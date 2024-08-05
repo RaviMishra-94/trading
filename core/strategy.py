@@ -14,7 +14,8 @@ db_filename = os.path.join(script_dir, 'websocket_angelone_FnO', 'scrip_master.d
 class Strategy():
     def __init__(self) :
         self.login_manager = WebsocketLoginManager()
-        self.ws_client = AngelWebSocketClient(self.login_manager)
+        # self.ws_client = AngelWebSocketClient(self.login_manager)
+        self.ws_client = None
         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
         self.credentials_dir = os.path.join(self.root_dir, 'credentials')
         self.session_file = os.path.join(self.credentials_dir, 'session.json')
@@ -53,16 +54,19 @@ class Strategy():
         return self.ws_client.latest_prices
 
     def initialize_websocket(self):
-        max_retries = 3
-        for attempt in range(max_retries):
-            try:
-                self.ws_client.connect()
-                print("WebSocket connected successfully")
-                break
-            except Exception as e:
-                print(f"WebSocket connection attempt {attempt + 1} failed: {str(e)}")
-                if attempt == max_retries - 1:
-                    print("Failed to connect to WebSocket after maximum retries")
+        if self.ws_client is None:
+            self.ws_client = AngelWebSocketClient(self.login_manager)
+            max_retries = 3
+            for attempt in range(max_retries):
+                try:
+                    self.ws_client.connect()
+                    print("WebSocket connected successfully")
+                    break
+                except Exception as e:
+                    print(f"WebSocket connection attempt {attempt + 1} failed: {str(e)}")
+                    if attempt == max_retries - 1:
+                        print("Failed to connect to WebSocket after maximum retries")
+                        raise
 
     # load credentials from the credentials file
     def load_credentials(self):
@@ -180,7 +184,7 @@ class Strategy():
         if initial_alphaL1 != initial_alphaL2:
             return False, "Index of the instruments do not match."
         
-        self.instrument_initials = initial_alphaL1
+        self.instrument_initials = initial_alphaL1 # to get the index of the instruments
         
         self.order_data = {
             'entryTime': entryTime,
@@ -233,7 +237,8 @@ class Strategy():
             'leg1_status': self.leg1_status,
             'leg2_status': self.leg2_status,
             'order_data': self.order_data,
-            'total_pnl': self.total_pnl 
+            'total_pnl': self.total_pnl,
+            'email': self.user_email
         }
 
     def get_initial_alpha(self, instrument):
@@ -243,56 +248,72 @@ class Strategy():
         print(f"Initial alphabets of the instrument: {match}")
         return match
 
-    def start(self, frontend_order):
-        if any(credential is None for credential in [self.token, self.apiKey, self.secretKey]):
-            print("Check login credentials.")
-            return
+    def start(self, data):
+        try:
+            if any(credential is None for credential in [self.token, self.apiKey, self.secretKey]):
+                print("Check login credentials.")
+                return
 
-        print("Preparing to start strategy")
+            print("Preparing to start strategy")
+            self.initialize_websocket()  # Ensure WebSocket is initialized before starting
+            time.sleep(1)
+            # self.get_order_from_frontend(frontend_order, self.user_email)
+            self.get_order_from_frontend(data, user_email=data.get('useremail', 'test@gmail.com'))
+            entry_time = self.order_data['entryTime']
 
-        self.get_order_from_frontend(frontend_order, self.user_email)
-        entry_time = self.order_data['entryTime']
+            while datetime.now() < entry_time:
+                time_left = entry_time - datetime.now()
+                print(f"Waiting to start. Time left: {time_left}")
+                time.sleep(1)  
 
-        while datetime.now() < entry_time:
-            time_left = entry_time - datetime.now()
-            print(f"Waiting to start. Time left: {time_left}")
-            time.sleep(1)  
+            print("Starting strategy")
 
-        print("Starting strategy")
-
-        if not self.leg1_data or not self.leg2_data:
-            print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
-            return
-        
-        status1 = self.open_leg1()
-        print(status1)
-
-        status2 = self.open_leg2()
-        print(status2)
-
-        if status1 is True and status2 is True:
-            print("Both legs opened successfully.")
-        else:
-            if status1 is False and status2 is False:
-                print("Error opening both legs")
-            elif status1 is False:
-                print("Error opening leg 1")
-            else:
-                if status2 is False:
-                    if status1 is True:
-                        print("Closing leg 1.")
-                        self.close_leg(1)
-                    print("Error opening leg 2")
+            if not self.leg1_data or not self.leg2_data:
+                print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
+                return
             
-            print("Exiting strategy as both legs could not be opened successfully.")
-            return
-        # Only proceed with cycles if both legs are open
-        if self.order_data['adjustmentCycle'] == 'Cycle 1':
-            self.cycle(1)
-        elif self.order_data['adjustmentCycle'] == 'Cycle 2':
-            self.cycle(2)
-        elif self.order_data['adjustmentCycle'] == 'Cycle 3':
-            self.cycle(3)
+            status1 = self.open_leg1()
+            print(status1)
+
+            status2 = self.open_leg2()
+            print(status2)
+
+            if status1 is True and status2 is True:
+                print("Both legs opened successfully.")
+            else:
+                if status1 is False and status2 is False:
+                    print("Error opening both legs")
+                elif status1 is False:
+                    print("Error opening leg 1")
+                else:
+                    if status2 is False:
+                        if status1 is True:
+                            print("Closing leg 1.")
+                            self.close_leg(1)
+                        print("Error opening leg 2")
+                
+                print("Exiting strategy as both legs could not be opened successfully.")
+                return
+            # Only proceed with cycles if both legs are open
+            if self.order_data['adjustmentCycle'] == 'Cycle 1':
+                self.cycle(1)
+            elif self.order_data['adjustmentCycle'] == 'Cycle 2':
+                self.cycle(2)
+            elif self.order_data['adjustmentCycle'] == 'Cycle 3':
+                self.cycle(3)
+
+        except Exception as e:
+            print(f"Error in start: {e}")
+            self.cleanup()
+            print("Error in strategy execution. Cleaning up.")
+
+    def cleanup(self):
+        if self.ws_client:
+            try:
+                self.ws_client.disconnect()
+            except Exception as e:
+                print(f"Error disconnecting WebSocket: {str(e)}")
+            self.ws_client = None
                 
     def check_leg_status(self, orderId):
         time.sleep(0.5)
@@ -564,6 +585,7 @@ class Strategy():
                 return True
         else:
             print(f"Leg {leg_number} is not open. Cannot close.")
+            return False
         
     def close_all_positions(self):
         if self.leg1_status == 'open':
