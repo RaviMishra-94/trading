@@ -15,7 +15,7 @@ class Strategy():
     def __init__(self) :
         self.login_manager = WebsocketLoginManager()
         self.ws_client = AngelWebSocketClient(self.login_manager)
-        self.ws_client = None
+        # self.ws_client = None
         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
         self.credentials_dir = os.path.join(self.root_dir, 'credentials')
         self.session_file = os.path.join(self.credentials_dir, 'session.json')
