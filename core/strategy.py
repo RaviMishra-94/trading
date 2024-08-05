@@ -264,27 +264,11 @@ class Strategy():
             print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
             return
         
-        openL1 = self.open_leg1()
-        time.sleep(0.5)
-        status1 = self.check_leg_status(openL1)
+        status1 = self.open_leg1()
         print(status1)
 
-        # if status1 is False: # retry opening leg 1
-        #     print("First attempt to open leg 1 failed. Retrying...")
-        #     openL1, leg_no = self.open_leg1()
-        #     time.sleep(0.5)
-        #     status1 = self.check_leg_status(openL1)
-
-        openL2 = self.open_leg2()
-        time.sleep(0.5)
-        status2 = self.check_leg_status(openL2)
+        status2 = self.open_leg2()
         print(status2)
-
-        # if status2 is False: # retry opening leg 2
-        #     print("First attempt to open leg 2 failed. Retrying...")
-        #     openL2, leg_no = self.open_leg2()
-        #     time.sleep(0.5)
-        #     status2 = self.check_leg_status(openL2)
 
         if status1 is True and status2 is True:
             print("Both legs opened successfully.")
@@ -301,8 +285,7 @@ class Strategy():
                     print("Error opening leg 2")
             
             print("Exiting strategy as both legs could not be opened successfully.")
-            return  
-        print(openL1, openL2)
+            return
         # Only proceed with cycles if both legs are open
         if self.order_data['adjustmentCycle'] == 'Cycle 1':
             self.cycle(1)
@@ -312,6 +295,7 @@ class Strategy():
             self.cycle(3)
                 
     def check_leg_status(self, orderId):
+        time.sleep(0.5)
         order_status = self.jainam_instance.getOrderBook(userID = "*****")
         order_status = order_status.to_dict()
 
@@ -407,7 +391,7 @@ class Strategy():
         
         order_data = {
             "transactionType": transactionType,
-            "tradingSymbol": convert_instrument_format(instrument), # for now works only for weekly expiry
+            "tradingSymbol": convert_instrument_format(instrument),
             "exchange": "NSE",
             "segment": "FO",
             "orderType": orderType,
@@ -464,7 +448,8 @@ class Strategy():
             success, message = DbManager.save_leg(self.user_email, 1, self.leg1_data, "open", leg1_entry_price, leg1_orderId)
             if not success:
                 print(f"Failed to save leg2 data: {message}")
-        return leg1_orderId
+            return True
+        return False
     
     def open_leg2(self):
         if not self.leg2_data:
@@ -482,7 +467,8 @@ class Strategy():
             success, message = DbManager.save_leg(self.user_email, 2, self.leg2_data, "open", Leg2_entry_price, leg2_orderId)
             if not success:
                 print(f"Failed to save leg2 data: {message}")
-        return leg2_orderId
+            return True
+        return False
 
     def closing_leg1(self):
         if not all(self.leg1_data.values()):
@@ -544,16 +530,14 @@ class Strategy():
 
     def open_new_leg(self, instrument, quantity):
         if self.leg1_status == 'closed':
-            order_id = self.open_leg1()
-            status = self.check_leg_status(order_id)
+            self.update_order_data(1, instrument, quantity)
+            status = self.open_leg1()
             if status is True:
-                self.update_order_data(1, instrument, quantity)
                 self.leg1_status = 'open'
             return True
         elif self.leg2_status == 'closed':
             self.update_order_data(2, instrument, quantity)
-            order_id = self.open_leg2()
-            status = self.check_leg_status(order_id)
+            status = self.open_leg2()
             if status is True:
                 self.leg2_status = 'open'
             return True
@@ -636,7 +620,7 @@ class Strategy():
             print(f"Existing leg price: {existing_leg_price}")
             current_option_type = 'CE' if 'CE' in existing_leg else 'PE'
             opposite_option_type = 'PE' if current_option_type == 'CE' else 'CE'
-            
+
             new_leg_instruments = self.find_new_instruments()
             new_leg_instruments = [instrument for instrument in new_leg_instruments if instrument != existing_leg]
 
@@ -648,7 +632,7 @@ class Strategy():
                 instrument for instrument in new_leg_instruments
                 if opposite_option_type in instrument
             ]
-            
+
             if not opposite_type_instruments:
                 print(f"No instruments found with {opposite_option_type} option type.")
                 return None
@@ -661,6 +645,8 @@ class Strategy():
                 batch = opposite_type_instruments[i:i+BATCH_SIZE]
                 batch_prices = self.get_ltp(batch)
                 if batch_prices:
+                    # Remove existing_leg from batch_prices if it's present
+                    batch_prices.pop(existing_leg, None)
                     new_leg_prices.update(batch_prices)
                     print(f"Processed batch {i//BATCH_SIZE + 1} of LTPs")
                 else:
@@ -672,8 +658,8 @@ class Strategy():
                 logger.info(f"{symbol}: {price}")
 
             suitable_instruments = [
-                (instrument, price) 
-                for instrument, price in new_leg_prices.items() 
+                (instrument, price)
+                for instrument, price in new_leg_prices.items()
                 if price is not None and isinstance(price, (int, float)) and price <= existing_leg_price
             ]
 
@@ -682,9 +668,9 @@ class Strategy():
                 return None
 
             nearest_instrument, nearest_price = max(suitable_instruments, key=lambda x: x[1])
-            
+
             print(f"Selected new leg instrument: {nearest_instrument} with LTP: {nearest_price}")
-            
+
             return nearest_instrument, nearest_price
 
         except Exception as e:
