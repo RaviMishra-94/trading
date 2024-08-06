@@ -45,14 +45,10 @@ class Strategy():
         self.login()
 
     def get_ltp(self, instruments):
-        success = self.ws_client.subscribe(instruments, "NFO", "OPTIONS", 1)
-        if not success:
-            logger.error(f"Failed to subscribe to {instruments}")
-            return None
+        ltp = self.ws_client._get_ltp(instruments)
         sleep = len(instruments) * 0.08
         time.sleep(sleep)
-
-        return self.ws_client.latest_prices
+        return ltp
 
     # def initialize_websocket(self):
     #     max_retries = 3
@@ -290,11 +286,14 @@ class Strategy():
                 print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
                 return
             
-            status1 = self.open_leg1()
-            print(status1)
+            # status1 = self.open_leg1()
+            # print(status1)
 
-            status2 = self.open_leg2()
-            print(status2)
+            # status2 = self.open_leg2()
+            # print(status2)
+
+            status1 = False
+            status2 = False
 
             if status1 is True and status2 is True:
                 print("Both legs opened successfully.")

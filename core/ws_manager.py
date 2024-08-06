@@ -19,8 +19,6 @@ class WebSocketManager:
         self.ws_client = None
         self.ws_thread = None
         self.is_running = False
-        self.subscribed_symbols = set()
-        self.latest_prices = {}
 
     def start(self):
         if not self.is_running:
@@ -31,10 +29,6 @@ class WebSocketManager:
     def _run_websocket(self):
         self.ws_client = AngelWebSocketClient(self.login_manager)
         self.ws_client.connect()
-        while self.is_running:
-            time.sleep(1)
-            if self.ws_client:
-                self.latest_prices = self.ws_client.latest_prices
 
     def stop(self):
         self.is_running = False
@@ -42,24 +36,15 @@ class WebSocketManager:
             self.ws_client.disconnect()
         if self.ws_thread:
             self.ws_thread.join()
+    
+    def _get_ltp(self, instruments):
+        success = self.ws_client.subscribe(instruments, "NFO", "OPTIONS", 1)
+        if not success:
+            logger.error(f"Failed to subscribe to {instruments}")
+            return None
+        sleep = len(instruments) * 0.08
+        time.sleep(sleep)
 
-    def subscribe(self, symbols, exchange, segment, mode=1):
-        if not self.ws_client:
-            logger.error("WebSocket client not initialized")
-            return False
-
-        new_symbols = set(symbols) - self.subscribed_symbols
-        if new_symbols:
-            success = self.ws_client.subscribe(list(new_symbols), exchange, segment, mode)
-            if success:
-                self.subscribed_symbols.update(new_symbols)
-            return success
-        return True
-
-    def get_latest_price(self, symbol):
-        return self.latest_prices.get(symbol)
-
-    def get_latest_prices(self):
-        return self.latest_prices
+        return self.ws_client.latest_prices
 
 websocket_manager = WebSocketManager()

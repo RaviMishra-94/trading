@@ -173,7 +173,7 @@ class AngelWebSocketClient:
 
             self.sws.subscribe(correlation_id, mode, token_list)
             
-            # logger.info(f"Successfully subscribed to {symbols} on {exchange} ({segment}) with mode {mode}")
+            logger.info(f"Successfully subscribed to {symbols} on {exchange} ({segment}) with mode {mode}")
             return True
         except Exception as e:
             logger.error(f"Error subscribing to {symbols}: {str(e)}")
