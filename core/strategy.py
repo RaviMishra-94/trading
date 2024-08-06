@@ -286,14 +286,14 @@ class Strategy():
                 print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
                 return
             
-            # status1 = self.open_leg1()
-            # print(status1)
+            status1 = self.open_leg1()
+            print(status1)
 
-            # status2 = self.open_leg2()
-            # print(status2)
+            status2 = self.open_leg2()
+            print(status2)
 
-            status1 = False
-            status2 = False
+            # status1 = False
+            # status2 = False
 
             if status1 is True and status2 is True:
                 print("Both legs opened successfully.")
