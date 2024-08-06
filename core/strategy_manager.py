@@ -1,5 +1,6 @@
 from threading import Thread
 from .strategy import Strategy
+from logzero import logger
 
 class StrategyManager:
     def __init__(self):
@@ -15,6 +16,7 @@ class StrategyManager:
         thread = Thread(target=self._run_strategy, args=(strategy_id, strategy, data))
         thread.start()
         self.strategies[strategy_id]['thread'] = thread
+        logger.info(f"Strategy {strategy_id} created and started")
 
 
     def get_strategy(self, strategy_id):
@@ -28,7 +30,7 @@ class StrategyManager:
         try:
             strategy.start(data)
         except Exception as e:
-            print(f"Error in strategy execution: {str(e)}")
+            logger.error(f"Error in strategy execution: {str(e)}")
         finally:
             self.cleanup_strategy(strategy_id)
 
@@ -56,8 +58,13 @@ class StrategyManager:
         strategy_info = self.strategies.get(strategy_id)
         if strategy_info:
             strategy = strategy_info['strategy']
-            strategy.cleanup()
-            del self.strategies[strategy_id]
+            try:
+                strategy.cleanup()
+            except Exception as e:
+                logger.error(f"Error during strategy cleanup: {str(e)}")
+            finally:
+                del self.strategies[strategy_id]
+                logger.info(f"Strategy {strategy_id} removed")
     
 
     

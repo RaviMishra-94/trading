@@ -4,6 +4,9 @@ from datetime import datetime, timedelta
 import json, os, sqlite3, re, time
 from logzero import logger
 from typing import Set
+import threading
+import asyncio
+from .ws_manager import websocket_manager
 from .common.db_manager import DbManager
 from .websocket_angelone_FnO.websocket_angelone_FnO import AngelWebSocketClient, WebsocketLoginManager, data_queue
 
@@ -13,9 +16,7 @@ db_filename = os.path.join(script_dir, 'websocket_angelone_FnO', 'scrip_master.d
 
 class Strategy():
     def __init__(self) :
-        self.login_manager = WebsocketLoginManager()
-        self.ws_client = AngelWebSocketClient(self.login_manager)
-        # self.ws_client = None
+        self.ws_client = websocket_manager
         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
         self.credentials_dir = os.path.join(self.root_dir, 'credentials')
         self.session_file = os.path.join(self.credentials_dir, 'session.json')
@@ -53,17 +54,17 @@ class Strategy():
 
         return self.ws_client.latest_prices
 
-    def initialize_websocket(self):
-        max_retries = 3
-        for attempt in range(max_retries):
-            try:
-                self.ws_client.connect()
-                print("WebSocket connected successfully")
-                break
-            except Exception as e:
-                print(f"WebSocket connection attempt {attempt + 1} failed: {str(e)}")
-                if attempt == max_retries - 1:
-                    print("Failed to connect to WebSocket after maximum retries")
+    # def initialize_websocket(self):
+    #     max_retries = 3
+    #     for attempt in range(max_retries):
+    #         try:
+    #             self.ws_client.connect()
+    #             print("WebSocket connected successfully")
+    #             break
+    #         except Exception as e:
+    #             print(f"WebSocket connection attempt {attempt + 1} failed: {str(e)}")
+    #             if attempt == max_retries - 1:
+    #                 print("Failed to connect to WebSocket after maximum retries")
 
     # load credentials from the credentials file
     def load_credentials(self):
@@ -160,6 +161,7 @@ class Strategy():
         # Leg 1
         instrumentL1 = frontend_order['leg1']['instrument']
         entryPriceL1 = self.get_ltp([instrumentL1]).get(instrumentL1)
+        print(f"Entry price for leg 1: {entryPriceL1}")
         orderTypeL1 = frontend_order['leg1']['orderType']
         productTypeL1 = frontend_order['leg1']['orderType2'] 
         instrumentL1_lot_size = get_lot_size(instrumentL1)   
@@ -169,6 +171,7 @@ class Strategy():
         # Leg 2
         instrumentL2 = frontend_order['leg2']['instrument']
         entryPriceL2 = self.get_ltp([instrumentL2]).get(instrumentL2)
+        print(f"Entry price for leg 2: {entryPriceL2}") 
         orderTypeL2 = frontend_order['leg2']['orderType']
         productTypeL2 = frontend_order['leg2']['orderType2']
         instrumentL2_lot_size = get_lot_size(instrumentL2)
@@ -237,6 +240,24 @@ class Strategy():
             'total_pnl': self.total_pnl,
             'email': self.user_email
         }
+    
+    def _serialize_order_data(self, data=None):
+        if data is None:
+            data = self.order_data
+
+        def serialize_value(value):
+            if isinstance(value, datetime):
+                return value.isoformat()
+            elif isinstance(value, (int, float, str, bool)):
+                return value
+            elif isinstance(value, dict):
+                return {k: serialize_value(v) for k, v in value.items()}
+            elif isinstance(value, list):
+                return [serialize_value(item) for item in value]
+            else:
+                return str(value)
+
+        return {key: serialize_value(value) for key, value in data.items()}
 
     def get_initial_alpha(self, instrument):
         match = re.match(r"^[A-Za-z]+", instrument)
@@ -302,16 +323,12 @@ class Strategy():
         except Exception as e:
             print(f"Error in start: {e}")
             self.cleanup()
-            print("Error in strategy execution. Cleaning up.")
+            print("Error in strategy execution. Closing open positions.")
 
     def cleanup(self):
-        if self.ws_client:
-            try:
-                self.ws_client.disconnect()
-            except Exception as e:
-                print(f"Error disconnecting WebSocket: {str(e)}")
-            self.ws_client = None
-                
+        self.close_all_positions()
+        logger.info("Strategy cleanup completed")
+
     def check_leg_status(self, orderId):
         time.sleep(0.5)
         order_status = self.jainam_instance.getOrderBook(userID = "*****")

@@ -11,6 +11,9 @@ from threading import Thread
 import threading, time
 from flask_socketio import SocketIO, emit
 import uuid  
+from core.ws_manager import websocket_manager
+import json
+from datetime import datetime
 
 app = Flask(__name__)
 socketio = SocketIO(app, cors_allowed_origins="*")
@@ -197,8 +200,6 @@ def start_strategy():
             return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
 
     strategy_id = str(uuid.uuid4())
-    Strategy().initialize_websocket()
-    time.sleep(1)
     strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
 
     return jsonify({'status': 'Strategy created and started successfully', 'strategy_id': strategy_id})
@@ -233,17 +234,32 @@ def close_l2():
     closing_l2 = strategy_manager.close_leg(strategy_id, 2)
     return jsonify({'status': 'Leg 2 closed successfully', 'closing_l2': closing_l2})
 
-# emit strategy status to frontend
+class CustomJSONEncoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, datetime):
+            return obj.isoformat()
+        elif hasattr(obj, '__dict__'):
+            return obj.__dict__
+        else:
+            return str(obj)
+
+def json_serializable(data):
+    return json.loads(json.dumps(data, cls=CustomJSONEncoder))
+
 def emit_strategy_status():
     while True:
-        for strategy_id, strategy_info in strategy_manager.strategies.items():
-            status = strategy_manager.get_status(strategy_id)
-            if status:
-                socketio.emit('strategy_update', {
-                    'strategy_id': strategy_id,
-                    'status': status
-                })
-        time.sleep(1)  
+        try:
+            for strategy_id, strategy_info in strategy_manager.strategies.items():
+                status = strategy_manager.get_status(strategy_id)
+                if status:
+                    serializable_status = json_serializable(status)
+                    socketio.emit('strategy_update', {
+                        'strategy_id': strategy_id,
+                        'status': serializable_status
+                    })
+        except Exception as e:
+            print(f"Error in emit_strategy_status: {str(e)}")
+        time.sleep(1)
 
 @socketio.on('connect')
 def handle_connect():
@@ -252,6 +268,8 @@ def handle_connect():
 @socketio.on('disconnect')
 def handle_disconnect():
     print("Client disconnected")
+
+websocket_manager.start()
 
 if __name__ == '__main__':
     flask_thread = threading.Thread(target=app.run, kwargs={'port': 5000})
@@ -263,6 +281,7 @@ if __name__ == '__main__':
         while True:
             pass
     except KeyboardInterrupt:
+        websocket_manager.stop()
         for strategy_id in list(strategy_manager.strategies.keys()):
             strategy_manager.cleanup_strategy(strategy_id)
         print("Shutting down...")
