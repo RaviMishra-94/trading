@@ -320,9 +320,9 @@ class Strategy():
                 self.cycle(3)
 
         except Exception as e:
-            print(f"Error in start: {e}")
+            print(f"Error in execution of order: {e}")
             # self.cleanup()
-            print("Error in strategy execution. Closing open positions.")
+            # print("Error in strategy execution. Closing open positions.")
 
     def cleanup(self):
         self.close_all_positions()
@@ -358,7 +358,7 @@ class Strategy():
             # Check if the cycle stop has been requested
             if self.stop_cycle_flag:
                 print("Cycle stop detected. Exiting cycle.")
-                self.close_all_positions()
+                # self.close_all_positions()
                 return
             
             # Check if current time has reached or passed the exit time
@@ -407,7 +407,7 @@ class Strategy():
                 print("Adjustment not needed or unsuccessful.")
 
         print("Cycle completed. Closing all positions.")
-        self.close_all_positions()
+        # self.close_all_positions()
 
     def stop_cycle(self):
         """
@@ -683,6 +683,7 @@ class Strategy():
                     # Remove existing_leg from batch_prices if it's present
                     batch_prices.pop(existing_leg, None)
                     new_leg_prices.update(batch_prices)
+                    new_leg_prices.pop(existing_leg, None)
                     print(f"Processed batch {i//BATCH_SIZE + 1} of LTPs")
                 else:
                     print(f"Failed to get prices for batch {i//BATCH_SIZE + 1}")
