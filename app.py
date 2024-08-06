@@ -282,8 +282,8 @@ if __name__ == '__main__':
             pass
     except KeyboardInterrupt:
         websocket_manager.stop()
-        for strategy_id in list(strategy_manager.strategies.keys()):
-            strategy_manager.cleanup_strategy(strategy_id)
+        # for strategy_id in list(strategy_manager.strategies.keys()):
+        #     strategy_manager.cleanup_strategy(strategy_id)
         print("Shutting down...")
 
 

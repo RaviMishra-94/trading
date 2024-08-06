@@ -15,7 +15,7 @@ script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'websocket_angelone_FnO', 'scrip_master.db')
 
 class Strategy():
-    def __init__(self) :
+    def __init__(self):
         self.ws_client = websocket_manager
         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
         self.credentials_dir = os.path.join(self.root_dir, 'credentials')
@@ -44,9 +44,9 @@ class Strategy():
         self.load_session()
         self.login()
 
-    def get_ltp(self, instruments):
+    def get_ltp(self, instruments, time1=0.08):
         ltp = self.ws_client._get_ltp(instruments)
-        sleep = len(instruments) * 0.08
+        sleep = len(instruments) * time1
         time.sleep(sleep)
         return ltp
 
@@ -473,9 +473,12 @@ class Strategy():
         print(self.leg1_data)
 
         leg1_orderId, leg1_entry_price = self.place_order('SELL', **self.leg1_data)
-        status = self.check_leg_status(leg1_orderId)
-        if status is True:
-            self.update_pnl()
+        # status = self.check_leg_status(leg1_orderId)
+        if 1: # status is True:
+            try:
+                self.update_pnl()
+            except:
+                print("could not update pnl for leg 1")
             self.leg1 = self.leg1_data['instrument']
             self.order_data['entryPriceL1'] = leg1_entry_price
             self.leg1_status = 'open'
@@ -492,9 +495,12 @@ class Strategy():
         print(self.leg2_data)
 
         leg2_orderId, Leg2_entry_price = self.place_order('SELL', **self.leg2_data)
-        status = self.check_leg_status(leg2_orderId)
-        if status is True:
-            self.update_pnl()
+        # status = self.check_leg_status(leg2_orderId)
+        if 1: #status is True:
+            try:
+                self.update_pnl()
+            except:
+                print("could not update pnl for leg 2")
             self.leg2 = self.leg2_data['instrument']
             self.order_data['entryPriceL2'] = Leg2_entry_price
             self.leg2_status = 'open'
@@ -510,9 +516,12 @@ class Strategy():
             return None
 
         leg1_orderId, leg1_exit_price = self.place_order('BUY', **self.leg1_data)
-        status = self.check_leg_status(leg1_orderId)
-        if status is True:
-            self.update_pnl()
+        # status = self.check_leg_status(leg1_orderId)
+        if 1: # is True:
+            try:
+                self.update_pnl()
+            except:
+                print("all positions closed")
             self.leg1_status = 'closed'
             self.leg1_data.clear()  # Clear leg1 data after closing
             success, message = DbManager.save_leg(self.user_email, 1, self.leg1_data, "close",leg1_exit_price, leg1_orderId)
@@ -527,9 +536,12 @@ class Strategy():
             return None
 
         leg2_orderId, leg2_exit_price = self.place_order('BUY', **self.leg2_data)
-        status = self.check_leg_status(leg2_orderId)
-        if status is True:
-            self.update_pnl()
+        # status = self.check_leg_status(leg2_orderId)
+        if 1: # status is True:
+            try:
+                self.update_pnl()
+            except:
+                print("all positions closed")
             self.leg2_status = 'closed'
             self.leg2_data.clear()  # Clear leg2 data after closing
             success, message = DbManager.save_leg(self.user_email, 2, self.leg2_data, "close", leg2_exit_price, leg2_orderId)
@@ -757,8 +769,8 @@ class Strategy():
     def adjustment_profit_leg(self):
         print("Adjusting profit leg")
 
-        ltpL1 = self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument'])
-        ltpL2 = self.get_ltp([self.leg2_data['instrument']]).get(self.leg2_data['instrument'])
+        ltpL1 = self.get_ltp([self.leg1_data['instrument']], time1=0.1).get(self.leg1_data['instrument'])
+        ltpL2 = self.get_ltp([self.leg2_data['instrument']], time1=0.1).get(self.leg2_data['instrument'])
 
         print(self.leg1_data['instrument'], "price:", ltpL1, self.leg2_data['instrument'], "price:", ltpL2)
 

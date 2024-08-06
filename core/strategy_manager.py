@@ -4,6 +4,7 @@ from logzero import logger
 
 class StrategyManager:
     def __init__(self):
+        self.strategy_closed = {}
         self.strategies = {}
 
     def create_and_start_strategy(self, strategy_id, user_email, data):
@@ -31,14 +32,16 @@ class StrategyManager:
             strategy.start(data)
         except Exception as e:
             logger.error(f"Error in strategy execution: {str(e)}")
-        finally:
-            self.cleanup_strategy(strategy_id)
+        # finally:
+        #     self.cleanup_strategy(strategy_id)
 
     def stop_strategy(self, strategy_id):
         strategy = self.get_strategy(strategy_id)
         if strategy:
             success = strategy.stop_cycle()
-            self.cleanup_strategy(strategy_id)
+            # self.cleanup_strategy(strategy_id)
+            if success:
+                self.strategy_closed[strategy_id] = 1
             return success
         return False
 
@@ -59,7 +62,8 @@ class StrategyManager:
         if strategy_info:
             strategy = strategy_info['strategy']
             try:
-                strategy.cleanup()
+                if not self.strategy_closed[strategy_id]:
+                    strategy.cleanup()
             except Exception as e:
                 logger.error(f"Error during strategy cleanup: {str(e)}")
             # finally:
