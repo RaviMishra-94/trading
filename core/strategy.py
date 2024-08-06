@@ -321,7 +321,7 @@ class Strategy():
 
         except Exception as e:
             print(f"Error in start: {e}")
-            self.cleanup()
+            # self.cleanup()
             print("Error in strategy execution. Closing open positions.")
 
     def cleanup(self):
@@ -675,7 +675,7 @@ class Strategy():
 
             # Process LTP calls in batches
             new_leg_prices = {}
-            self.ws_client.latest_prices.clear()
+            # self.ws_client.latest_prices.clear()
             for i in range(0, len(opposite_type_instruments), BATCH_SIZE):
                 batch = opposite_type_instruments[i:i+BATCH_SIZE]
                 batch_prices = self.get_ltp(batch)
@@ -688,9 +688,9 @@ class Strategy():
                     print(f"Failed to get prices for batch {i//BATCH_SIZE + 1}")
 
             print(f"Total instruments with LTP: {len(new_leg_prices)}")
-            logger.info("Current latest_prices dictionary:")
-            for symbol, price in self.ws_client.latest_prices.items():
-                logger.info(f"{symbol}: {price}")
+            # logger.info("Current latest_prices dictionary:")
+            # for symbol, price in self.ws_client.latest_prices.items():
+            #     logger.info(f"{symbol}: {price}")
 
             suitable_instruments = [
                 (instrument, price)
