@@ -39,9 +39,9 @@ class StrategyManager:
         strategy = self.get_strategy(strategy_id)
         if strategy:
             success = strategy.stop_cycle()
-            # self.cleanup_strategy(strategy_id)
             if success:
                 self.strategy_closed[strategy_id] = 1
+                self.cleanup_strategy(strategy_id)
             return success
         return False
 

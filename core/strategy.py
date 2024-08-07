@@ -381,7 +381,7 @@ class Strategy():
             # Check if the cycle stop has been requested
             if self.stop_cycle_flag:
                 print("Cycle stop detected. Exiting cycle.")
-                # self.close_all_positions()
+                self.close_all_positions() # keep an eye, should not be double called 
                 return
             
             # Check if current time has reached or passed the exit time
@@ -792,8 +792,39 @@ class Strategy():
     def adjustment_profit_leg(self):
         print("Adjusting profit leg")
 
-        ltpL1 = self.get_ltp([self.leg1_data['instrument']], time1=0.1).get(self.leg1_data['instrument'])
-        ltpL2 = self.get_ltp([self.leg2_data['instrument']], time1=0.1).get(self.leg2_data['instrument'])
+        max_retries = 3
+        retry_delay = 1  # seconds
+
+        # for attempt in range(max_retries):
+        #     ltpL1 = self.get_ltp([self.leg1_data['instrument']], time1=0.1).get(self.leg1_data['instrument'])
+        #     ltpL2 = self.get_ltp([self.leg2_data['instrument']], time1=0.1).get(self.leg2_data['instrument'])
+        #
+        #     if ltpL1 is not None and ltpL2 is not None:
+        #         break
+        #
+        #     print(f"Attempt {attempt + 1}: LTP retrieval failed. Retrying in {retry_delay} second(s)...")
+        #     time.sleep(retry_delay)
+        #
+        # if ltpL1 is None or ltpL2 is None:
+        #     print("Failed to retrieve LTP after maximum retries. Aborting adjustment.")
+        #     return False
+
+        def get_ltp_with_retry(instrument):
+            for attempt in range(max_retries):
+                ltp = self.get_ltp([instrument], time1=0.1).get(instrument)
+                if ltp is not None:
+                    return ltp
+                print(
+                    f"Attempt {attempt + 1}: LTP retrieval failed for {instrument}. Retrying in {retry_delay} second(s)...")
+                time.sleep(retry_delay)
+            return None
+
+        ltpL1 = get_ltp_with_retry(self.leg1_data['instrument'])
+        ltpL2 = get_ltp_with_retry(self.leg2_data['instrument'])
+
+        if ltpL1 is None or ltpL2 is None:
+            print("Failed to retrieve LTP after maximum retries. Aborting adjustment.")
+            return False
 
         print(self.leg1_data['instrument'], "price:", ltpL1, self.leg2_data['instrument'], "price:", ltpL2)
 
