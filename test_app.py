@@ -1,8 +1,3 @@
-from flask import Flask, jsonify, render_template
-from flask_socketio import SocketIO
-import threading
-import time
-import random
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory, flash
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_pymongo import PyMongo
@@ -11,14 +6,14 @@ import os, requests
 from urllib.parse import urlencode
 from datetime import timedelta
 from core.strategy import Strategy
+from core.strategy_manager import StrategyManager  
 from threading import Thread
 import threading, time
 from flask_socketio import SocketIO, emit
-
-app = Flask(__name__)
-socketio = SocketIO(app, cors_allowed_origins="*")
-
-
+import uuid  
+from core.ws_manager import websocket_manager
+import json
+from datetime import datetime
 
 app = Flask(__name__)
 socketio = SocketIO(app, cors_allowed_origins="*")
@@ -188,59 +183,185 @@ def prepare_token_request(url, code=None, **kwargs):
     body = urlencode(params)
     return url, headers, body
 
-dummy_strategy_data = {
-    'leg1_status': {
-        'instrument': 'BANKNIFTY23AUG44000CE',
-        'ltp': 100.0
-    },
-    'leg2_status': {
-        'instrument': 'BANKNIFTY23AUG44500PE',
-        'ltp': 150.0
-    },
-    'order_data': {
-        'lotsL1': 1,
-        'lotsL2': 1,
-        'entryPriceL1': 95.0,
-        'entryPriceL2': 145.0,
-        'maxLoss': {'value': 1000, 'type': 'MTM'},
-        'target': {'value': 5, 'type': 'Percentage'}
-    },
-    'total_pnl': 100.0
-}
+########## above is the code for login and authentication ##########
+########## below is the code for strategy execution and emiting data to frontend ##########
+
+strategy_manager = StrategyManager()
+
+
 
 @app.route('/jainam/start-strategy', methods=['POST'])
 def start_strategy():
-    return jsonify({'status': 'Strategy started successfully'})
+    data = request.json
+    print("Received data:", data)
 
-@app.route('/jainam/stop-strategy', methods=['POST'])
-def stop_strategy():
-    print('Strategy stopped')
-    return jsonify({'success': True})
+    required_fields = ['entryTime', 'exitTime', 'adjustment', 'adjustmentCycle', 'maxLoss', 'target', 'leg1', 'leg2']
+    for field in required_fields:
+        if field not in data:
+            return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
+
+    strategy_id = str(uuid.uuid4())
+    strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
+
+    return jsonify({'status': 'Strategy created and started successfully', 'strategy_id': strategy_id})
 
 @app.route('/jainam/close-l1', methods=['POST'])
 def close_l1():
-    print('Leg 1 closed')
-    return jsonify({'status': 'Leg 1 closed successfully', 'closingL1': True})
+    strategy_id = request.json.get('strategy_id')
+    if strategy_id in dummy_strategies:
+        dummy_strategies[strategy_id]['strategy'].close_leg1()
+        return jsonify({'status': 'Leg 1 closed successfully', 'closing_l1': True})
+    return jsonify({'status': 'error', 'message': 'Strategy not found'}), 404
 
 @app.route('/jainam/close-l2', methods=['POST'])
 def close_l2():
-    print('Leg 2 closed')
-    return jsonify({'status': 'Leg 2 closed successfully', 'closingL2': True})
+    strategy_id = request.json.get('strategy_id')
+    if strategy_id in dummy_strategies:
+        dummy_strategies[strategy_id]['strategy'].close_leg2()
+        return jsonify({'status': 'Leg 2 closed successfully', 'closing_l2': True})
+    return jsonify({'status': 'error', 'message': 'Strategy not found'}), 404
 
-def emit_dummy_strategy_data():
+@app.route('/jainam/stop-strategy', methods=['POST'])
+def stop_strategy():
+    strategy_id = request.json.get('strategy_id')
+    if strategy_id in dummy_strategies:
+        dummy_strategies[strategy_id]['strategy'].close_position()
+        return jsonify({'success': True})
+    return jsonify({'status': 'error', 'message': 'Strategy not found'}), 404
+
+import random
+class DummyStrategy:
+    def __init__(self):
+        self.leg1_status = 'open'
+        self.leg2_status = 'open'
+        self.total_pnl = random.uniform(-1000, 1000)
+
+    def get_status(self):
+        return {
+            'leg1_status': self.leg1_status,
+            'leg2_status': self.leg2_status,
+            'leg1_data': {
+                'instrument': 'NIFTY23JUN19000CE',
+                'orderType': 'MARKET',
+                'productType': 'NRML',
+                'quantity': 50
+            },
+            'leg2_data': {
+                'instrument': 'NIFTY23JUN19100PE',
+                'orderType': 'MARKET',
+                'productType': 'NRML',
+                'quantity': 50
+            },
+            'order_data': {
+                'entryTime': (datetime.now() - timedelta(hours=2)).isoformat(),
+                'adjustment': 1.5,
+                'adjustmentCycle': 'Cycle 1',
+                'maxLoss': {'type': 'MTM', 'value': 5000},
+                'target': {'type': 'MTM', 'value': 10000},
+                'exitTime': (datetime.now() + timedelta(hours=4)).isoformat(),
+                'entryPriceL1': 150.25,
+                'entryPriceL2': 140.75,
+                'lotsL1': 1,
+                'lotsL2': 1
+            },
+            'total_pnl': self.total_pnl
+        }
+    
+    def close_leg1(self):
+        self.leg1_status = 'closed'
+
+    def close_leg2(self):
+        self.leg2_status = 'closed'
+
+    def close_position(self):
+        self.leg1_status = 'closed'
+        self.leg2_status = 'closed'
+
+def dummy_run_strategy():
     while True:
-        dummy_strategy_data['leg1_status']['ltp'] += random.uniform(-1, 1)
-        dummy_strategy_data['leg2_status']['ltp'] += random.uniform(-1, 1)
-        socketio.emit('strategy_update', {
-            'leg1': dummy_strategy_data['leg1_status'],
-            'leg2': dummy_strategy_data['leg2_status'],
-            'order_data': dummy_strategy_data['order_data'],
-            'total_pnl': dummy_strategy_data['total_pnl']
-        })
-        time.sleep(5)
+        time.sleep(1)
+
+# Dummy strategies dictionary
+dummy_strategies = {
+    'strategy1': {
+        'strategy': DummyStrategy(),
+        'user_email': 'user1@example.com',
+        'thread': Thread(target=dummy_run_strategy)
+    },
+    'strategy2': {
+        'strategy': DummyStrategy(),
+        'user_email': 'user2@example.com',
+        'thread': Thread(target=dummy_run_strategy)
+    }
+}
+
+# Start the dummy threads
+for strategy_info in dummy_strategies.values():
+    strategy_info['thread'].start()
+
+# Function to update dummy data (to simulate changes)
+def update_dummy_data():
+    for strategy_info in dummy_strategies.values():
+        strategy = strategy_info['strategy']
+        strategy.total_pnl += random.uniform(-100, 100)
+        strategy.leg1_status = random.choice(['open', 'closed'])
+        strategy.leg2_status = random.choice(['open', 'closed'])
+
+def emit_strategy_status():
+    # print("emit_strategy_status function started")
+    while True:
+        try:
+            update_dummy_data()  # Simulate changes in the data
+            for strategy_id, strategy_info in dummy_strategies.items():
+                status = strategy_info['strategy'].get_status()
+                print(f"Emitting update for strategy {strategy_id}")
+                socketio.emit('strategy_update', {
+                    'strategy_id': strategy_id,
+                    'status': status
+                })
+            # print("Finished processing all strategies")
+        except Exception as e:
+            print(f"Error in emit_strategy_status: {str(e)}")
+        time.sleep(1)
+
+# def emit_strategy_status():
+#     while True:
+#         try:
+#             for strategy_id, strategy in strategy_manager.strategies.items():
+#                 status = strategy.get_status() 
+#                 socketio.emit('strategy_update', {
+#                     'strategy_id': strategy_id,
+#                     'status': status
+#                 })
+#         except Exception as e:
+#             print(f"Error in emit_strategy_status: {str(e)}")
+#         time.sleep(1)
+
+@socketio.on('connect')
+def handle_connect():
+    print("Client connected")
+
+@socketio.on('disconnect')
+def handle_disconnect():
+    print("Client disconnected")
+
+websocket_manager.start()
 
 if __name__ == '__main__':
-    strategy_thread = threading.Thread(target=emit_dummy_strategy_data)
-    strategy_thread.daemon = True
-    strategy_thread.start()
-    socketio.run(app, debug=True)
+    flask_thread = threading.Thread(target=app.run, kwargs={'port': 5000})
+    flask_thread.start()
+
+    print("Starting emit_strategy_status background task")  # Add this line
+    socketio.start_background_task(emit_strategy_status)
+    print("emit_strategy_status background task started") 
+    
+    try:
+        while True:
+            pass
+    except KeyboardInterrupt:
+        websocket_manager.stop()
+        # for strategy_id in list(strategy_manager.strategies.keys()):
+        #     strategy_manager.cleanup_strategy(strategy_id)
+        print("Shutting down...")
+
+

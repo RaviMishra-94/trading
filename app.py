@@ -234,29 +234,28 @@ def close_l2():
     closing_l2 = strategy_manager.close_leg(strategy_id, 2)
     return jsonify({'status': 'Leg 2 closed successfully', 'closing_l2': closing_l2})
 
-class CustomJSONEncoder(json.JSONEncoder):
-    def default(self, obj):
-        if isinstance(obj, datetime):
-            return obj.isoformat()
-        elif hasattr(obj, '__dict__'):
-            return obj.__dict__
-        else:
-            return str(obj)
+# class CustomJSONEncoder(json.JSONEncoder):
+#     def default(self, obj):
+#         if isinstance(obj, datetime):
+#             return obj.isoformat()
+#         elif hasattr(obj, '__dict__'):
+#             return obj.__dict__
+#         else:
+#             return str(obj)
 
-def json_serializable(data):
-    return json.loads(json.dumps(data, cls=CustomJSONEncoder))
+# def json_serializable(data):
+#     return json.loads(json.dumps(data, cls=CustomJSONEncoder))
 
 def emit_strategy_status():
     while True:
         try:
-            for strategy_id, strategy_info in strategy_manager.strategies.items():
-                status = strategy_manager.get_status(strategy_id)
-                if status:
-                    serializable_status = json_serializable(status)
-                    socketio.emit('strategy_update', {
-                        'strategy_id': strategy_id,
-                        'status': serializable_status
-                    })
+            for strategy_id, strategy in strategy_manager.strategies.items():
+                status = strategy['strategy'].get_status()
+                # status = strategy.get_status() 
+                socketio.emit('strategy_update', {
+                    'strategy_id': strategy_id,
+                    'status': status
+                })
         except Exception as e:
             print(f"Error in emit_strategy_status: {str(e)}")
         time.sleep(1)

@@ -228,11 +228,34 @@ class Strategy():
             print(f"Failed to save order data: {message}")
         # print(self.order_data, self.leg1_data, self.leg2_data)
 
-    def get_status(self): # for frontend
+    def get_status(self):  # for frontend
         return {
             'leg1_status': self.leg1_status,
             'leg2_status': self.leg2_status,
-            'order_data': self.order_data,
+            'leg1_data': {
+                'instrument': self.leg1_data.get('instrument'),
+                'orderType': self.leg1_data.get('orderType'),
+                'productType': self.leg1_data.get('productType'),
+                'quantity': self.leg1_data.get('quantity')
+            },
+            'leg2_data': {
+                'instrument': self.leg2_data.get('instrument'),
+                'orderType': self.leg2_data.get('orderType'),
+                'productType': self.leg2_data.get('productType'),
+                'quantity': self.leg2_data.get('quantity')
+            },
+            'order_data': {
+                'entryTime': self.order_data['entryTime'].isoformat() if isinstance(self.order_data['entryTime'], datetime) else self.order_data['entryTime'],
+                'adjustment': self.order_data['adjustement'],
+                'adjustmentCycle': self.order_data['adjustmentCycle'],
+                'maxLoss': self.order_data['maxLoss'],
+                'target': self.order_data['target'],
+                'exitTime': self.order_data['exitTime'].isoformat() if isinstance(self.order_data['exitTime'], datetime) else self.order_data['exitTime'],
+                'entryPriceL1': self.order_data['entryPriceL1'],
+                'entryPriceL2': self.order_data['entryPriceL2'],
+                'lotsL1': self.order_data['lotsL1'],
+                'lotsL2': self.order_data['lotsL2']
+            },
             'total_pnl': self.total_pnl,
             'email': self.user_email
         }

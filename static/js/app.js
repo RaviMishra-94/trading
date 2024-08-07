@@ -53,7 +53,16 @@ function initializeSocket() {
             });
 
             socket.on('strategy_update', (data) => {
+                console.log('Received strategy update:', data);  
                 updateStrategyData(data);
+            });
+
+            socket.on('disconnect', () => {
+                console.log('Disconnected from server');  
+            });
+
+            socket.on('error', (error) => {
+                console.error('Socket.IO Error:', error); 
             });
         } catch (error) {
             console.error('Error initializing socket:', error);
@@ -62,6 +71,7 @@ function initializeSocket() {
 }
 
 function updateStrategyData(data) {
+    console.log('Updating strategy data:', data);
     const { strategy_id, status } = data;
     strategies[strategy_id] = status;
     updateStrategiesTable();
@@ -69,6 +79,7 @@ function updateStrategyData(data) {
 
 // Function to create and update the strategies table
 function updateStrategiesTable() {
+    console.log('Updating strategies table'); 
     const table = document.getElementById('strategiesTable');
     if (!table) return;
 
@@ -304,11 +315,15 @@ async function handleStrategyAction(action, strategyId) {
             return;
     }
 
+    console.log(`Attempting ${action} for strategy ${strategyId}`);
+
     if (!confirm(confirmMessage)) {
+        console.log('Action cancelled by user');
         return;
     }
 
     try {
+        console.log(`Sending request to ${url}`);
         const response = await fetch(url, {
             method: 'POST',
             headers: {
@@ -317,6 +332,8 @@ async function handleStrategyAction(action, strategyId) {
             body: JSON.stringify({ strategy_id: strategyId }),
         });
         const result = await response.json();
+        console.log('Server response:', result);
+        
         if (response.ok) {
             alert(`Action ${action} performed successfully for strategy ${strategyId}`);
             if (action === 'close-position') {
@@ -334,15 +351,30 @@ async function handleStrategyAction(action, strategyId) {
 
 // function to set up event listeners for strategy action buttons
 function initializeStrategyActions() {
-    document.getElementById('strategiesTable').addEventListener('click', (e) => {
-        if (e.target.classList.contains('close-l1') || 
-            e.target.classList.contains('close-l2') || 
-            e.target.classList.contains('close-position')) {
-            const action = e.target.classList[2]; // 'close-l1', 'close-l2', or 'close-position'
-            const strategyId = e.target.getAttribute('data-strategy-id');
-            handleStrategyAction(action, strategyId);
-        }
-    });
+    const strategiesTable = document.getElementById('strategiesTable');
+    if (strategiesTable) {
+        strategiesTable.addEventListener('click', (e) => {
+            const target = e.target;
+            if (target.tagName === 'BUTTON') {
+                let action;
+                if (target.classList.contains('close-l1')) {
+                    action = 'close-l1';
+                } else if (target.classList.contains('close-l2')) {
+                    action = 'close-l2';
+                } else if (target.classList.contains('close-position')) {
+                    action = 'close-position';
+                }
+
+                if (action) {
+                    const strategyId = target.getAttribute('data-strategy-id');
+                    console.log(`Action ${action} triggered for strategy ${strategyId}`);
+                    handleStrategyAction(action, strategyId);
+                }
+            }
+        });
+    } else {
+        console.error('strategiesTable element not found');
+    }
 
     const killAllPositionsButton = document.getElementById('killAllPositions');
     if (killAllPositionsButton) {
