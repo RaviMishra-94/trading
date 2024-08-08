@@ -29,8 +29,10 @@ class Strategy():
         self.order_type = {}
         self.leg1_data = {}
         self.leg2_data = {}
-        self.entry_price = {}
-        self.exit_price = {}
+        self.entryPriceL1 = None # for adjustment and stoploss
+        self.entryPriceL2 = None # for adjustment and stoploss
+        self.entry_price = {} # for pnl
+        self.exit_price = {} # for pnl
         self.user_email = None
         self.instrument_initials = None
         self.stop_cycle_flag = False
@@ -245,8 +247,8 @@ class Strategy():
             'total_pnl': self.total_pnl,
             'adjustment_count': self.adjustment_count,  
             'email': self.user_email,
-            'entryPriceL1': next(iter(self.entry_price.get(self.leg1_data.get('instrument'), {}).keys()), None),
-            'entryPriceL2': next(iter(self.entry_price.get(self.leg2_data.get('instrument'), {}).keys()), None),
+            'entryPriceL1': self.entryPriceL1,
+            'entryPriceL2': self.entryPriceL2,
             'exitPriceL1': next(iter(self.exit_price.get(self.leg1_data.get('instrument'), {}).keys()), None),  
             'exitPriceL2': next(iter(self.exit_price.get(self.leg2_data.get('instrument'), {}).keys()), None),
         }
@@ -439,98 +441,6 @@ class Strategy():
                 else:
                     return False, None
         return False, None
-        
-    # def open_leg1(self):
-    #     if not self.leg1_data:
-    #         print("Error: Missing leg1 data.")
-    #         return None
-    #     print(self.leg1_data)
-
-    #     leg1_orderId, leg1_entry_price, status = self.place_order('SELL', **self.leg1_data)
-    #     if status:  
-    #         self.leg1_status = 'open'
-    #         self.entry_price = {
-    #                 self.leg1_data.get('instrument'): {leg1_entry_price: self.leg1_data.get('quantity')}
-    #                 }
-    #         try:
-    #             success, message = DbManager.save_leg(self.user_email, 1, self.leg1_data, "open", leg1_entry_price, leg1_orderId)
-    #             if not success:
-    #                 print(f"Failed to save opening data of leg1: {message}")
-    #         except Exception as e:
-    #             print(f"Failed to save opening data of leg1: {e}")
-    #         return True
-    #     return False
-    
-    # def open_leg2(self):
-    #     if not self.leg2_data:
-    #         print("Error: Missing leg2 data.")
-    #         return None
-    #     print(self.leg2_data)
-
-    #     leg2_orderId, leg2_entry_price, status = self.place_order('SELL', **self.leg2_data)
-    #     if status:
-    #         self.leg2_status = 'open'
-    #         self.entry_price = {
-    #                 self.leg1_data.get('instrument'): {leg2_entry_price: self.leg2_data.get('quantity')}
-    #                 }
-    #         try:
-    #             success, message = DbManager.save_leg(self.user_email, 2, self.leg2_data, "open", leg2_entry_price, leg2_orderId)
-    #             if not success:
-    #                 print(f"Failed to save opening data of leg2: {message}")
-    #         except Exception as e:
-    #             print(f"Failed to save opening data of leg2: {e}")
-    #         return True
-    #     return False
-
-    # def closing_leg1(self):
-    #     if not all(self.leg1_data.values()):
-    #         print("Error: Missing leg1 data.")
-    #         return None
-
-    #     leg1_orderId, leg1_exit_price, status = self.place_order('BUY', **self.leg1_data)
-    #     if status:
-    #         self.exit_price = {
-    #             self.leg1_data['instrument']: {leg1_exit_price: self.leg1_data['quantity']} 
-    #         }
-    #         try:
-    #             self.update_pnl()
-    #         except:
-    #             print("could not update pnl for leg 1")
-    #         self.leg1_status = 'closed'
-    #         self.leg1_data.clear()  # Clear leg1 data after closing
-    #         try:
-    #             success, message = DbManager.save_leg(self.user_email, 1, self.leg1_data, "close",leg1_exit_price, leg1_orderId)
-    #             if not success:
-    #                 print(f"Failed to save closing data of leg1: {message}")
-    #         except Exception as e:  
-    #             print(f"Failed to save closing data of leg1: {e}") 
-    #         return True
-    #     return False
-
-    # def closing_leg2(self):
-    #     if not all(self.leg2_data.values()):
-    #         print("Error: Missing leg2 data.")
-    #         return None
-
-    #     leg2_orderId, leg2_exit_price, status = self.place_order('BUY', **self.leg2_data)
-    #     if status:
-    #         self.exit_price = {
-    #             self.leg2_data['instrument']: {leg2_exit_price: self.leg2_data['quantity']} 
-    #         }
-    #         try:
-    #             self.update_pnl()
-    #         except:
-    #             print("could not update pnl for leg 2")
-    #         self.leg2_status = 'closed'
-    #         self.leg2_data.clear()  # Clear leg2 data after closing
-    #         try:
-    #             success, message = DbManager.save_leg(self.user_email, 2, self.leg2_data, "close", leg2_exit_price, leg2_orderId)
-    #             if not success:
-    #                 print(f"Failed to save closing data of leg2: {message}")
-    #         except Exception as e:
-    #             print(f"Failed to save closing data of leg2: {e}")
-    #         return True
-    #     return False
 
     def open_leg(self, leg_number):
         leg_data = self.leg1_data if leg_number == 1 else self.leg2_data
@@ -543,6 +453,10 @@ class Strategy():
 
         leg_orderId, leg_entry_price, status = self.place_order('SELL', **leg_data)
         if status:
+            if leg_number == 1:
+                self.entryPriceL1 = leg_entry_price
+            else:
+                self.entryPriceL2 = leg_entry_price
             setattr(self, leg_status, 'open')
             self.entry_price = {
                 leg_data.get('instrument'): {leg_entry_price: leg_data.get('quantity')}
@@ -581,14 +495,6 @@ class Strategy():
             
             return True
         return False
-    
-    # def update_order_data(self, leg_number, instrument, quantity):
-    #     if leg_number == 1:
-    #         self.leg1_data['instrument'] = instrument
-    #         self.leg1_data['quantity'] = quantity
-    #     elif leg_number == 2:
-    #         self.leg2_data['instrument'] = instrument
-    #         self.leg2_data['quantity'] = quantity
 
     def get_open_leg(self):
         if self.leg1_status == 'open':
@@ -608,13 +514,9 @@ class Strategy():
 
     def open_new_leg(self):
         if self.leg1_status == 'closed':
-            # self.update_order_data(1, instrument, quantity)
-            # success = self.open_leg1()
             success = self.open_leg(1)
             return success
         elif self.leg2_status == 'closed':
-            # self.update_order_data(2, instrument, quantity)
-            # success = self.open_leg2()
             success = self.open_leg(2)
             return success
         else:
@@ -730,23 +632,6 @@ class Strategy():
         except Exception as e:
             logger.error(f"Error in select_nearest_price_leg: {str(e)}")
             return None
-           
-
-    def extract_date_from_symbol(self, symbol: str) -> datetime:
-        start_pos = len(self.instrument_initials)
-        date_str = symbol[start_pos:start_pos + 7] 
-        try:
-            return datetime.strptime(date_str, "%d%b%y")
-        except ValueError:
-            return datetime.min 
-
-    def filter_symbols_by_date(self, symbols: Set[str]) -> Set[str]:
-        today = datetime.today()
-        filtered_symbols = {
-            symbol for symbol in symbols
-            if self.extract_date_from_symbol(symbol) > today
-        }
-        return filtered_symbols
 
     def find_new_instruments(self) -> Set[str]:
         symbols = get_matching_names(self.instrument_initials)
@@ -772,8 +657,8 @@ class Strategy():
 
         return filtered_symbols
 
-    def adjustment_profit_leg(self):
-        print("Adjusting profit leg")
+    def adjustment_loss_leg(self):
+        print("Adjusting loss leg")
 
         max_retries = 3
         retry_delay = 1  # seconds
@@ -844,8 +729,8 @@ class Strategy():
         return False
 
 
-    def adjustment_loss_leg(self):
-        print("Adjusting loss leg")
+    def adjustment_profit_leg(self):
+        print("Adjusting profit leg")
 
         max_retries = 3
         retry_delay = 1  # seconds
@@ -869,7 +754,7 @@ class Strategy():
 
         print(self.leg1_data['instrument'], "price:", ltpL1, self.leg2_data['instrument'], "price:", ltpL2)
 
-        if ltpL1 >= float(self.order_data['entryPriceL2']) * ltpL2:
+        if ltpL1 >= float(self.order_data['adjustement']) * ltpL2:
             self.close_leg(1)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
@@ -892,7 +777,7 @@ class Strategy():
                     print("Error opening new leg.")
             return True
 
-        if ltpL2 >= float(self.order_data['entryPriceL1']) * ltpL1:
+        if ltpL2 >= float(self.order_data['adjustement']) * ltpL1:
             self.close_leg(2)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
@@ -925,12 +810,13 @@ class Strategy():
         print(f"Current P&L - Realized: {self.realized_pnl}, Unrealized: {self.unrealized_pnl}, Total: {self.total_pnl}")
 
     def calculate_unrealized_pnl(self):
-        if self.leg1_status == 'open':
-            current_price = float(self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument']))
-            self.unrealized_pnl += (float(self.order_data['entryPriceL1']) - current_price) * float(self.leg1_data['quantity']) # quantity already have lot size multiplied
-        if self.leg2_status == 'open':
-            current_price = float(self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument']))
-            self.unrealized_pnl += (float(self.order_data['entryPriceL2']) - current_price) * float(self.leg2_data['quantity']) # quantity already have lot size multiplied
+        self.unrealized_pnl = 0 
+        # if self.leg1_status == 'open':
+        #     current_price = float(self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument']))
+        #     self.unrealized_pnl += (float(self.order_data['entryPriceL1']) - current_price) * float(self.leg1_data['quantity']) 
+        # if self.leg2_status == 'open':
+        #     current_price = float(self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument']))
+        #     self.unrealized_pnl += (float(self.order_data['entryPriceL2']) - current_price) * float(self.leg2_data['quantity']) 
     
     def calculate_realized_pnl(self):
         try:
@@ -950,13 +836,13 @@ class Strategy():
         max_loss = self.order_data['maxLoss']
         
         if target['type'] == 'Percentage':
-            total_entry_value = float(self.order_data['entryPriceL1']) * float(self.leg1_data['quantity']) + float(self.order_data['entryPriceL2']) * float(self.leg2_data['quantity'])
+            total_entry_value = float(self.entryPriceL1) * float(self.leg1_data['quantity']) + float(self.entryPriceL2) * float(self.leg2_data['quantity'])
             target_value = total_entry_value * (target['value'] / 100)
         else:  # MTM
             target_value = target['value']
         
         if max_loss['type'] == 'Percentage':
-            total_entry_value = float(self.order_data['entryPriceL1']) * float(self.leg1_data['quantity']) + float(self.order_data['entryPriceL2']) * float(self.leg2_data['quantity'])
+            total_entry_value = float(self.entryPriceL1) * float(self.leg1_data['quantity']) + float(self.entryPriceL2) * float(self.leg2_data['quantity'])
             max_loss_value = total_entry_value * (max_loss['value'] / 100)
         else:  # MTM
             max_loss_value = max_loss['value']
