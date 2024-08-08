@@ -156,8 +156,8 @@ class Strategy():
         
         # Leg 1
         instrumentL1 = frontend_order['leg1']['instrument']
-        entryPriceL1 = self.get_ltp([instrumentL1]).get(instrumentL1)
-        print(f"Entry price for leg 1: {entryPriceL1}")
+        # entryPriceL1 = self.get_ltp([instrumentL1]).get(instrumentL1)
+        # print(f"Entry price for leg 1: {entryPriceL1}")
         orderTypeL1 = frontend_order['leg1']['orderType']
         productTypeL1 = frontend_order['leg1']['orderType2'] 
         instrumentL1_lot_size = get_lot_size(instrumentL1)   
@@ -166,8 +166,8 @@ class Strategy():
 
         # Leg 2
         instrumentL2 = frontend_order['leg2']['instrument']
-        entryPriceL2 = self.get_ltp([instrumentL2]).get(instrumentL2)
-        print(f"Entry price for leg 2: {entryPriceL2}") 
+        # entryPriceL2 = self.get_ltp([instrumentL2]).get(instrumentL2)
+        # print(f"Entry price for leg 2: {entryPriceL2}") 
         orderTypeL2 = frontend_order['leg2']['orderType']
         productTypeL2 = frontend_order['leg2']['orderType2']
         instrumentL2_lot_size = get_lot_size(instrumentL2)
@@ -189,8 +189,8 @@ class Strategy():
             'maxLoss': maxLoss,
             'target': target,
             'exitTime': exitTime,
-            'entryPriceL1': entryPriceL1,
-            'entryPriceL2': entryPriceL2,
+            'entryPriceL1': 0,
+            'entryPriceL2': 0,
             'lotsL1': lotsL1,
             'lotsL2': lotsL2,
         }
@@ -260,23 +260,23 @@ class Strategy():
             'email': self.user_email
         }
     
-    def _serialize_order_data(self, data=None):
-        if data is None:
-            data = self.order_data
+    # def _serialize_order_data(self, data=None):
+    #     if data is None:
+    #         data = self.order_data
 
-        def serialize_value(value):
-            if isinstance(value, datetime):
-                return value.isoformat()
-            elif isinstance(value, (int, float, str, bool)):
-                return value
-            elif isinstance(value, dict):
-                return {k: serialize_value(v) for k, v in value.items()}
-            elif isinstance(value, list):
-                return [serialize_value(item) for item in value]
-            else:
-                return str(value)
+    #     def serialize_value(value):
+    #         if isinstance(value, datetime):
+    #             return value.isoformat()
+    #         elif isinstance(value, (int, float, str, bool)):
+    #             return value
+    #         elif isinstance(value, dict):
+    #             return {k: serialize_value(v) for k, v in value.items()}
+    #         elif isinstance(value, list):
+    #             return [serialize_value(item) for item in value]
+    #         else:
+    #             return str(value)
 
-        return {key: serialize_value(value) for key, value in data.items()}
+    #     return {key: serialize_value(value) for key, value in data.items()}
 
     def get_initial_alpha(self, instrument):
         match = re.match(r"^[A-Za-z]+", instrument)
@@ -440,16 +440,20 @@ class Strategy():
         print("Cycle stop requested.")
         return True
         
-
-    # places the order for the legs
     def place_order(self, transactionType, instrument, orderType, productType, quantity):
+        
+        converted_instrument = convert_instrument_format(instrument)
+        if converted_instrument is None:
+            print(f"Failed to convert instrument format for {instrument}. Aborting order placement.")
+            return None, None
+
         current_datetime = datetime.now().strftime("%Y%m%d%H%M%S%f")
         uniqueOrderId = (instrument + current_datetime)[-18:]
-        
+    
         order_data = {
             "transactionType": transactionType,
-            "tradingSymbol": convert_instrument_format(instrument),
-            "exchange": "NSE",
+            "tradingSymbol": converted_instrument,
+            "exchange": exchange_of_instrument(instrument),
             "segment": "FO",
             "orderType": orderType,
             "productType": "NRML" if productType == "NORMAL" else productType,
@@ -461,7 +465,6 @@ class Strategy():
             "uniqueOrderId": uniqueOrderId
         }
         order = Order(**order_data)
-
         try:
             result = self.jainam_instance.placeOrder(order=order, clientID="*****").to_dict()
             print(result)
@@ -470,7 +473,7 @@ class Strategy():
                 time.sleep(0.5)
                 entryPrice = self.entry_price(orderId)
                 print(f"Order placed for leg with ID: {orderId} and entry price: {entryPrice}")
-                return orderId, entryPrice, 
+                return orderId, entryPrice
             else:
                 print("Error placing order for leg")
                 return None, None
@@ -1013,6 +1016,10 @@ def get_matching_names(symbol: str) -> Set[str]:
 
 # converts symbol from frontend format(angelone) to the format required by the Jainam API
 def convert_instrument_format(instrument): 
+    # If the instrument starts with "SENSEX", return it as is
+    if instrument.startswith("SENSEX"):
+        return instrument
+
     month_map = {
         'JAN': '1', 'FEB': '2', 'MAR': '3', 'APR': '4',
         'MAY': '5', 'JUN': '6', 'JUL': '7', 'AUG': '8',
@@ -1033,33 +1040,44 @@ def convert_instrument_format(instrument):
             last_day -= timedelta(days=1)
         return last_day
 
-    date_pattern = r'(\d{2})([A-Z]{3})(\d{2})'
-    match = re.search(date_pattern, instrument)
+    try:
+        date_pattern = r'(\d{2})([A-Z]{3})(\d{2})'
+        match = re.search(date_pattern, instrument)
 
-    if not match:
-        raise ValueError(f"Could not find date pattern in instrument: {instrument}")
+        if not match:
+            raise ValueError(f"Could not find date pattern in instrument: {instrument}")
 
-    day, month, year = match.groups()
-    date_start = instrument.index(match.group())
-    symbol = instrument[:date_start]
-    strike_price_and_type = instrument[date_start + 7:]
-    
-    option_type = strike_price_and_type[-2:]
-    strike_price = strike_price_and_type[:-2]
+        day, month, year = match.groups()
+        date_start = instrument.index(match.group())
+        symbol = instrument[:date_start]
+        strike_price_and_type = instrument[date_start + 7:]
+        
+        option_type = strike_price_and_type[-2:]
+        strike_price = strike_price_and_type[:-2]
 
-    month_num = int(month_map[month.upper()])
-    year_num = int('20' + year)
-    day_num = int(day)
+        month_num = int(month_map[month.upper()])
+        year_num = int('20' + year)
+        day_num = int(day)
 
-    last_expiry_day_name = last_expiry_days.get(symbol, last_expiry_days['default'])
-    last_expiry_date = get_last_expiry_date(year_num, month_num, last_expiry_day_name)
-    
-    if datetime(year_num, month_num, day_num) == last_expiry_date:
-        new_format = f"{symbol}{year}{month.upper()}{strike_price}{option_type}"
+        last_expiry_day_name = last_expiry_days.get(symbol, last_expiry_days['default'])
+        last_expiry_date = get_last_expiry_date(year_num, month_num, last_expiry_day_name)
+        
+        if datetime(year_num, month_num, day_num) == last_expiry_date:
+            new_format = f"{symbol}{year}{month.upper()}{strike_price}{option_type}"
+        else:
+            new_format = f"{symbol}{year}{month_num}{day}{strike_price}{option_type}"
+
+        return new_format
+
+    except ValueError as e:
+        print(f"Error: {e}")
+        return None
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}")
+        return None
+
+def exchange_of_instrument(instrument):
+    if instrument.startswith("SENSEX"):
+        return "BSE"
     else:
-        new_format = f"{symbol}{year}{month_num}{day}{strike_price}{option_type}"
-
-    print(new_format)
-
-    return new_format
-
+        return "NSE"    
