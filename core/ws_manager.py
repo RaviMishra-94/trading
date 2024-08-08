@@ -37,8 +37,8 @@ class WebSocketManager:
         if self.ws_thread:
             self.ws_thread.join()
     
-    def _get_ltp(self, instruments):
-        success = self.ws_client.subscribe(instruments, "NFO", "OPTIONS", 1)
+    def _get_ltp(self, instruments, exchange):
+        success = self.ws_client.subscribe(instruments, exchange, "OPTIONS", 1)
         if not success:
             logger.error(f"Failed to subscribe to {instruments}")
             return None

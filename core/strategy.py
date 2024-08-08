@@ -37,6 +37,7 @@ class Strategy():
         self.user_email = None
         self.instrument_initials = None
         self.stop_cycle_flag = False
+        self.exchange = None
         self.realized_pnl = 0
         self.unrealized_pnl = 0
         self.total_pnl = 0
@@ -45,10 +46,16 @@ class Strategy():
         self.login()
 
     def get_ltp(self, instruments, time1=0.08):
-        ltp = self.ws_client._get_ltp(instruments)
+        if self.exchange == 'NSE':
+            exchange = 'NFO'
+        elif self.exchange == 'BSE':
+            exchange = 'BFO'
+        ltp = self.ws_client._get_ltp(instruments, exchange)
         sleep = len(instruments) * time1
         time.sleep(sleep)
         return ltp
+    
+
 
     # def initialize_websocket(self):
     #     max_retries = 3
@@ -160,7 +167,7 @@ class Strategy():
         # print(f"Entry price for leg 1: {entryPriceL1}")
         orderTypeL1 = frontend_order['leg1']['orderType']
         productTypeL1 = frontend_order['leg1']['orderType2'] 
-        instrumentL1_lot_size = get_lot_size(instrumentL1)   
+        instrumentL1_lot_size = get_lot_size(instrumentL1)
         lotsL1 = int(frontend_order['leg1']['lots'])
         quantityL1 = lotsL1 * instrumentL1_lot_size
 
@@ -179,6 +186,8 @@ class Strategy():
 
         if initial_alphaL1 != initial_alphaL2:
             return False, "Index of the instruments do not match."
+        
+        self.exchange = exchange_of_instrument(instrumentL1)
         
         self.instrument_initials = initial_alphaL1 # to get the index of the instruments
         
@@ -453,7 +462,7 @@ class Strategy():
         order_data = {
             "transactionType": transactionType,
             "tradingSymbol": converted_instrument,
-            "exchange": exchange_of_instrument(instrument),
+            "exchange": self.exchange,
             "segment": "FO",
             "orderType": orderType,
             "productType": "NRML" if productType == "NORMAL" else productType,
@@ -995,7 +1004,7 @@ def get_lot_size(instrument):
         if result:
             lotSize = result[0]
             logger.info(f"{instrument} lot size: {lotSize}")
-            return lotSize
+            return int(lotSize)
         else:
             logger.info(f"No symbol found for token {instrument}")
             return ""
