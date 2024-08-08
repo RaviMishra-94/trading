@@ -598,12 +598,10 @@ class Strategy():
 
             # Process LTP calls in batches
             new_leg_prices = {}
-            # self.ws_client.latest_prices.clear()
             for i in range(0, len(opposite_type_instruments), BATCH_SIZE):
                 batch = opposite_type_instruments[i:i+BATCH_SIZE]
                 batch_prices = self.get_ltp(batch)
                 if batch_prices:
-                    # Remove existing_leg from batch_prices if it's present
                     batch_prices.pop(existing_leg, None)
                     new_leg_prices.update(batch_prices)
                     new_leg_prices.pop(existing_leg, None)
@@ -755,7 +753,7 @@ class Strategy():
         print(self.leg1_data['instrument'], "price:", ltpL1, self.leg2_data['instrument'], "price:", ltpL2)
 
         if ltpL1 >= float(self.order_data['adjustement']) * ltpL2:
-            self.close_leg(1)
+            self.close_leg(2)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
             if new_leg_instrument:
@@ -778,7 +776,7 @@ class Strategy():
             return True
 
         if ltpL2 >= float(self.order_data['adjustement']) * ltpL1:
-            self.close_leg(2)
+            self.close_leg(1)
             new_leg_instrument, new_price = self.select_nearest_price_leg()
             print(new_leg_instrument, new_price)
             if new_leg_instrument:
