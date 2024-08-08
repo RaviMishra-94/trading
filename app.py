@@ -249,8 +249,8 @@ def close_l2():
 def emit_strategy_status():
     while True:
         try:
-            print(f"Number of strategies: {len(strategy_manager.strategies)}")
-            print(strategy_manager.strategies)
+            # print(f"Number of strategies: {len(strategy_manager.strategies)}")
+            # print(strategy_manager.strategies)
             for strategy_id, strategy in strategy_manager.strategies.items():
                 status = strategy['strategy'].get_status()
                 # status = strategy.get_status() 
