@@ -6,6 +6,7 @@ from logzero import logger
 from typing import Set
 from .ws_manager import websocket_manager
 from .common.db_manager import DbManager
+import threading
 
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -14,6 +15,8 @@ db_filename = os.path.join(script_dir, 'websocket_angelone_FnO', 'scrip_master.d
 class Strategy():
     def __init__(self):
         self.ws_client = websocket_manager
+        self.prefetch_thread = None
+        self.prefetch_stop_event = threading.Event()
         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
         self.credentials_dir = os.path.join(self.root_dir, 'credentials')
         self.session_file = os.path.join(self.credentials_dir, 'session.json')
@@ -55,7 +58,27 @@ class Strategy():
         time.sleep(sleep)
         return ltp
 
-    # load credentials from the credentials file
+    def start_price_prefetch(self):
+        self.prefetch_thread = threading.Thread(target=self._price_prefetch_loop)
+        self.prefetch_thread.start()
+
+    def stop_price_prefetch(self):
+        if self.prefetch_thread:
+            self.prefetch_stop_event.set()
+            self.prefetch_thread.join()
+
+    def _price_prefetch_loop(self):
+        while not self.prefetch_stop_event.is_set():
+            # does not matter if we pass the instruments from leg1 or leg2 as find_new_instruments only uses the expiry
+            instruments = find_new_instruments(self.leg1_data.get('instrument'))
+            if self.exchange == 'NSE':
+                exchange = 'NFO'
+            elif self.exchange == 'BSE':
+                exchange = 'BFO'
+            websocket_manager.update_price_cache(instruments, exchange)
+            time.sleep(2)
+
+            # load credentials from the credentials file
     def load_credentials(self):
         try:
             with open(self.credentials_file) as file:
@@ -283,6 +306,8 @@ class Strategy():
             if not self.leg1_data or not self.leg2_data:
                 print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
                 return
+
+            self.start_price_prefetch()
             
             status1 = self.open_leg(1)
             print(f"leg1 status>> {status1}")
@@ -318,7 +343,8 @@ class Strategy():
             print(f"Error in execution of order: {e}")
             self.cleanup()
 
-    def cleanup(self): # need to cleanup startegy too
+    def cleanup(self):  # need to cleanup startegy too
+        self.stop_price_prefetch()
         self.close_all_positions()
         logger.info("Strategy cleanup completed")
 
@@ -565,6 +591,7 @@ class Strategy():
 
     # get instrument in same index as other legs and with LTP less than or equal to the existing leg
     def select_nearest_price_leg(self):
+        start_selection_time = time.time()
         BATCH_SIZE = 200  # upper limit yet to be determined
 
         try:
@@ -582,7 +609,7 @@ class Strategy():
             current_option_type = 'CE' if 'CE' in existing_leg else 'PE'
             opposite_option_type = 'PE' if current_option_type == 'CE' else 'CE'
 
-            new_leg_instruments = self.find_new_instruments()
+            new_leg_instruments = find_new_instruments(existing_leg)
             new_leg_instruments = [instrument for instrument in new_leg_instruments if instrument != existing_leg]
 
             if not new_leg_instruments:
@@ -603,7 +630,10 @@ class Strategy():
             new_leg_prices = {}
             for i in range(0, len(opposite_type_instruments), BATCH_SIZE):
                 batch = opposite_type_instruments[i:i+BATCH_SIZE]
-                batch_prices = self.get_ltp(batch)
+                start_time = time.time()
+                batch_prices = websocket_manager.get_cached_prices(batch)
+                elapsed_time = time.time() - start_time
+                print(f"Time to get batch prices: {elapsed_time:.6f} seconds")
                 if batch_prices:
                     batch_prices.pop(existing_leg, None)
                     new_leg_prices.update(batch_prices)
@@ -611,7 +641,6 @@ class Strategy():
                     print(f"Processed batch {i//BATCH_SIZE + 1} of LTPs")
                 else:
                     print(f"Failed to get prices for batch {i//BATCH_SIZE + 1}")
-
             print(f"Total instruments with LTP: {len(new_leg_prices)}")
 
             suitable_instruments = [
@@ -627,36 +656,13 @@ class Strategy():
             nearest_instrument, nearest_price = max(suitable_instruments, key=lambda x: x[1])
 
             print(f"Selected new leg instrument: {nearest_instrument} with LTP: {nearest_price}")
-
+            elapsed_selection_time = time.time() - start_selection_time
+            print(f"Total time to select new leg: {elapsed_selection_time:.6f} seconds")
             return nearest_instrument, nearest_price
 
         except Exception as e:
             logger.error(f"Error in select_nearest_price_leg: {str(e)}")
             return None
-
-    def find_new_instruments(self) -> Set[str]:
-        symbols = get_matching_names(self.instrument_initials)
-        filtered_symbols = self.filter_symbols_pe_ce(symbols)
-        return list(filtered_symbols)
-    
-    def filter_symbols_pe_ce(self, symbols: Set[str]) -> Set[str]:
-        filtered_symbols = set()
-        
-        leg1_instrument = self.leg1_data.get('instrument')
-        leg2_instrument = self.leg2_data.get('instrument')
-        
-        prefix = leg1_instrument or leg2_instrument
-
-        if not prefix:
-            return filtered_symbols 
-
-        prefix = prefix[:-7]  
-
-        for symbol in symbols:
-            if symbol.startswith(prefix):
-                filtered_symbols.add(symbol)
-
-        return filtered_symbols
 
     def adjustment_loss_leg(self):
         print("Adjusting loss leg")
@@ -826,7 +832,7 @@ class Strategy():
                     entry_price, entry_quantity = next(iter(entry_data.items()))
                     exit_price, exit_quantity = next(iter(self.exit_price[instrument].items()))
                 
-                    self.realized_pnl += (float(exit_price) * float(exit_quantity))  - (float(entry_price) * float(entry_quantity))
+                    self.realized_pnl += (float(exit_price) * float(exit_quantity)) - (float(entry_price) * float(entry_quantity))
         except Exception as e:
             print(f"Error calculating realized PNL: {e}")
 
@@ -857,6 +863,11 @@ class Strategy():
         return False
 
 
+def find_new_instruments(existing_leg) -> Set[str]:
+    instrument_expiry = existing_leg[:-7]
+    symbols = get_matching_names(instrument_expiry)
+    return list(symbols)
+
 # get the lot size of the instrument from the database(angelone table)
 def get_lot_size(instrument):
     try:
@@ -865,9 +876,9 @@ def get_lot_size(instrument):
             cursor.execute("SELECT DISTINCT LotSize FROM angelOne_scrip_data WHERE Symbol = ?", (instrument,))
             result = cursor.fetchone()
         if result:
-            lotSize = result[0]
-            logger.info(f"{instrument} lot size: {lotSize}")
-            return int(lotSize)
+            lot_size = result[0]
+            logger.info(f"{instrument} lot size: {lot_size}")
+            return int(lot_size)
         else:
             logger.info(f"No symbol found for token {instrument}")
             return ""
