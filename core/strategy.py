@@ -218,7 +218,10 @@ class Strategy():
         # print(self.order_data, self.leg1_data, self.leg2_data)
 
     def get_status(self):  # for frontend
-        self.update_pnl()
+        try:
+            self.update_pnl()
+        except Exception as e:
+            print(f"Error updating pnl: {e}")
         return {
             'leg1_status': self.leg1_status,
             'leg2_status': self.leg2_status,
@@ -770,7 +773,7 @@ class Strategy():
                     'quantity': quantityL1
                 }
 
-                status = self.open_new_leg(new_leg_instrument, new_quantity)
+                status = self.open_new_leg()
                 if status is False:
                     print("Error opening new leg.")
             return True
@@ -792,7 +795,7 @@ class Strategy():
                     'productType': productTypeL2,
                     'quantity': quantityL2
                 }
-                status = self.open_new_leg(new_leg_instrument, new_quantity)
+                status = self.open_new_leg()
                 if status is False:
                     print("Error opening new leg.")
             return True
@@ -802,8 +805,8 @@ class Strategy():
     def update_pnl(self):
         self.calculate_unrealized_pnl()
         self.calculate_realized_pnl()
-        print(f"Realized P&L: {self.realized_pnl}")
-        print(f"Unrealized P&L: {self.unrealized_pnl}")
+        # print(f"Realized P&L: {self.realized_pnl}")
+        # print(f"Unrealized P&L: {self.unrealized_pnl}")
         self.total_pnl = self.realized_pnl + self.unrealized_pnl
         print(f"Current P&L - Realized: {self.realized_pnl}, Unrealized: {self.unrealized_pnl}, Total: {self.total_pnl}")
 

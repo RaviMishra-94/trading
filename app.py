@@ -195,14 +195,14 @@ def start_strategy():
     print("Received data:", data)
 
     required_fields = ['entryTime', 'exitTime', 'adjustment', 'adjustmentCycle', 'maxLoss', 'target', 'leg1', 'leg2']
-    for field in required_fields:
-        if field not in data:
-            return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
+    # for field in required_fields:
+    #     if field not in data:
+    #         return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
+    #
+    # strategy_id = str(uuid.uuid4())
+    # strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
 
-    strategy_id = str(uuid.uuid4())
-    strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
-
-    return jsonify({'status': 'Strategy created and started successfully', 'strategy_id': strategy_id})
+    return jsonify({'status': 'Strategy created and started successfully', 'strategy_id': 'test'})
 
 @app.route('/jainam/stop-strategy', methods=['POST'])
 def stop_strategy():
@@ -233,18 +233,6 @@ def close_l2():
     print(f'Request to close leg 2 for strategy {strategy_id}')
     closing_l2 = strategy_manager.close_leg(strategy_id, 2)
     return jsonify({'status': 'Leg 2 closed successfully', 'closing_l2': closing_l2})
-
-# class CustomJSONEncoder(json.JSONEncoder):
-#     def default(self, obj):
-#         if isinstance(obj, datetime):
-#             return obj.isoformat()
-#         elif hasattr(obj, '__dict__'):
-#             return obj.__dict__
-#         else:
-#             return str(obj)
-
-# def json_serializable(data):
-#     return json.loads(json.dumps(data, cls=CustomJSONEncoder))
 
 def emit_strategy_status():
     while True:

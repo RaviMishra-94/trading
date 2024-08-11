@@ -8,19 +8,19 @@
         <form id="controllerForm">
             <div class="mb-3">
                 <label class="form-label" for="entryTime">Entry Time</label>
-                <input class="form-control" id="entryTime" name="entryTime" type="datetime-local" step="1">
+                <input class="form-control" id="entryTime" name="entryTime" type="datetime-local" step="1" required>
             </div>
             <div class="row">
                 <div class="col-md-6">
                     <h3 class="h5 mb-3">Leg 1</h3>
                     <div class="mb-3 position-relative">
                         <label class="form-label" for="instrument1">Instrument</label>
-                        <input class="form-control" id="instrument1" name="instrument1" type="text" autocomplete="off">
+                        <input class="form-control" id="instrument1" name="instrument1" type="text" autocomplete="off" required>
                         <ul id="instrumentOptions1" class="list-group position-absolute w-100 d-none" style="z-index: 1000; max-height: 200px; overflow-y: auto;"></ul>
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="orderType1">Order Type</label>
-                        <select class="form-select" id="orderType1" name="orderType1">
+                        <select class="form-select" id="orderType1" name="orderType1" required>
                             <option value="">Select an option</option>
                             <option value="Limit">Limit</option>
                             <option value="Market">Market</option>
@@ -28,7 +28,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="orderType21">Order Type 2</label>
-                        <select class="form-select" id="orderType21" name="orderType21">
+                        <select class="form-select" id="orderType21" name="orderType21" required>
                             <option value="">Select an option</option>
                             <option value="MIS">MIS</option>
                             <option value="NORMAL">NORMAL</option>
@@ -36,19 +36,19 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="lots1">Lots</label>
-                        <input class="form-control" id="lots1" name="lots1" type="number" min="1" step="1">
+                        <input class="form-control" id="lots1" name="lots1" type="number" min="1" step="1" required>
                     </div>
                 </div>
                 <div class="col-md-6">
                     <h3 class="h5 mb-3">Leg 2</h3>
                     <div class="mb-3 position-relative">
                         <label class="form-label" for="instrument2">Instrument</label>
-                        <input class="form-control" id="instrument2" name="instrument2" type="text" autocomplete="off">
+                        <input class="form-control" id="instrument2" name="instrument2" type="text" autocomplete="off" required>
                         <ul id="instrumentOptions2" class="list-group position-absolute w-100 d-none" style="z-index: 1000; max-height: 200px; overflow-y: auto;"></ul>
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="orderType2">Order Type</label>
-                        <select class="form-select" id="orderType2" name="orderType2">
+                        <select class="form-select" id="orderType2" name="orderType2" required>
                             <option value="">Select an option</option>
                             <option value="Limit">Limit</option>
                             <option value="Market">Market</option>
@@ -56,7 +56,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="orderType22">Order Type 2</label>
-                        <select class="form-select" id="orderType22" name="orderType22">
+                        <select class="form-select" id="orderType22" name="orderType22" required>
                             <option value="">Select an option</option>
                             <option value="MIS">MIS</option>
                             <option value="NORMAL">NORMAL</option>
@@ -64,13 +64,13 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="lots2">Lots</label>
-                        <input class="form-control" id="lots2" name="lots2" type="number" min="1" step="1">
+                        <input class="form-control" id="lots2" name="lots2" type="number" min="1" step="1" required>
                     </div>
                 </div>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="adjustment">Adjustment When Premium Becomes</label>
-                <select class="form-select" id="adjustment" name="adjustment">
+                <select class="form-select" id="adjustment" name="adjustment" required>
                     <option value="">Select an option</option>
                     <option value="1.5x">1.5x</option>
                     <option value="2x">2x</option>
@@ -80,7 +80,7 @@
             </div>
             <div class="mb-3">
                 <label class="form-label" for="adjustmentCycle">Adjustments Cycle Type</label>
-                <select class="form-select" id="adjustmentCycle" name="adjustmentCycle">
+                <select class="form-select" id="adjustmentCycle" name="adjustmentCycle" required>
                     <option value="">Select an option</option>
                     <option value="Cycle 1">Cycle 1</option>
                     <option value="Cycle 2">Cycle 2</option>
@@ -97,7 +97,7 @@
                     <input type="radio" class="btn-check" name="maxLossType" id="maxLossMTM" autocomplete="off">
                     <label class="btn btn-outline-primary" for="maxLossMTM">MTM</label>
                 </div>
-                <input class="form-control" id="maxLoss" name="maxLoss" type="text" placeholder="Enter percentage">
+                <input class="form-control" id="maxLoss" name="maxLoss" type="text" placeholder="Enter percentage" required>
             </div>
             <div class="mb-3">
                 <label class="form-label">Target for the day</label>
@@ -107,11 +107,11 @@
                     <input type="radio" class="btn-check" name="targetType" id="targetMTM" autocomplete="off">
                     <label class="btn btn-outline-primary" for="targetMTM">MTM</label>
                 </div>
-                <input class="form-control" id="target" name="target" type="text" placeholder="Enter percentage">
+                <input class="form-control" id="target" name="target" type="text" placeholder="Enter percentage" required>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="exitTime">Exit Time</label>
-                <input class="form-control" id="exitTime" name="exitTime" type="datetime-local" step="1">
+                <input class="form-control" id="exitTime" name="exitTime" type="datetime-local" step="1" required>
             </div>
             <div class="text-end">
                 <button type="submit" class="btn btn-primary">Submit</button>
@@ -133,24 +133,16 @@
         background-color: #f8f9fa;
     }
     .logout-btn {
-            background-color: #dc3545;
-            border-color: #dc3545;
-            color: white;
-        }
-        .logout-btn:hover {
-            background-color: #c82333;
-            border-color: #bd2130;
-            color: white;
-        }
+        background-color: #dc3545;
+        border-color: #dc3545;
+        color: white;
+    }
+    .logout-btn:hover {
+        background-color: #c82333;
+        border-color: #bd2130;
+        color: white;
+    }
+    .is-invalid {
+        border-color: #dc3545;
+    }
 </style>
-
-<script>
-    // JavaScript to handle the radio button functionality for Max Loss and Target
-    document.querySelectorAll('[name="maxLossType"], [name="targetType"]').forEach(radio => {
-        radio.addEventListener('change', function() {
-            const inputId = this.id.replace('Percentage', '').replace('MTM', '');
-            const inputElement = document.getElementById(inputId);
-            inputElement.placeholder = this.id.includes('Percentage') ? 'Enter percentage' : 'Enter MTM value';
-        });
-    });
-</script>

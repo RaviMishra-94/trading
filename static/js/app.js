@@ -236,8 +236,31 @@ function initializeFormSubmission() {
     if (form) {
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
+
+            // Perform client-side validation
+            let isValid = true;
+            form.querySelectorAll('input, select').forEach((element) => {
+                if (element.hasAttribute('required') && !element.value) {
+                    element.classList.add('is-invalid');
+                    isValid = false;
+                } else {
+                    element.classList.remove('is-invalid');
+                }
+            });
+
+            if (!isValid) {
+                alert('Please fill all the required fields.');
+                return;
+            }
+
             const formData = new FormData(e.target);
             const rawData = Object.fromEntries(formData.entries());
+
+            ['entryTime', 'exitTime'].forEach((field) => {
+                if (rawData[field] && rawData[field].length === 16) {  // length check ensures the format is 'YYYY-MM-DDTHH:MM'
+                    rawData[field] += ':00';
+                }
+            });
 
             // Restructure the data
             const data = {
@@ -292,6 +315,7 @@ function initializeFormSubmission() {
         });
     }
 }
+
 
 // function to handle strategy actions
 async function handleStrategyAction(action, strategyId) {
