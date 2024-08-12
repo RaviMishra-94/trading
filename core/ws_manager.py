@@ -51,24 +51,25 @@ class WebSocketManager:
                 return None
 
             sleep = len(missing_instruments) * 0.08
+            print(f'time taken to subscribe: {sleep}')
             time.sleep(sleep)
 
         return self.ws_client.latest_prices
 
-    def update_price_cache(self, instruments, exchange):
-        prices = self._get_ltp(instruments, exchange)
-        if prices is not None:
-            with self.cache_lock:
-                self.price_cache.update(prices)
-        else:
-            logger.warning("Failed to update price cache due to subscription failure")
-
-    def get_cached_price(self, instrument):
-        with self.cache_lock:
-            return self.price_cache.get(instrument)
-
-    def get_cached_prices(self, instruments):
-        with self.cache_lock:
-            return {instrument: self.price_cache.get(instrument) for instrument in instruments}
+    # def update_price_cache(self, instruments, exchange):
+    #     prices = self._get_ltp(instruments, exchange)
+    #     if prices is not None:
+    #         with self.cache_lock:
+    #             self.price_cache.update(prices)
+    #     else:
+    #         logger.warning("Failed to update price cache due to subscription failure")
+    #
+    # def get_cached_price(self, instrument):
+    #     with self.cache_lock:
+    #         return self.price_cache.get(instrument)
+    #
+    # def get_cached_prices(self, instruments):
+    #     with self.cache_lock:
+    #         return {instrument: self.price_cache.get(instrument) for instrument in instruments}
 
 websocket_manager = WebSocketManager()

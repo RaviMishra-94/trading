@@ -124,8 +124,6 @@ function updateStrategiesTable() {
             <td class="text-center">${status.total_pnl.toFixed(2)}</td>
             <td class="text-center">${status.adjustment_count}</td>
             <td class="text-center action-buttons">
-                <button class="btn btn-warning btn-sm close-l1" data-strategy-id="${strategyId}">Close leg 1</button>
-                <button class="btn btn-warning btn-sm close-l2" data-strategy-id="${strategyId}">Close leg 2</button>
                 <button class="btn btn-danger btn-sm close-position" data-strategy-id="${strategyId}">Close position</button>
             </td>
         `;
@@ -404,9 +402,11 @@ function initializeStrategyActions() {
     if (killAllPositionsButton) {
         killAllPositionsButton.addEventListener('click', async () => {
             if (confirm('Are you sure you want to close all positions?')) {
-                for (const strategyId in strategies) {
+                const strategyIds = Object.keys(strategies);
+                for (const strategyId of strategyIds) {
                     await handleStrategyAction('close-position', strategyId);
                 }
+                console.log('All positions closed');
             }
         });
     }

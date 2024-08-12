@@ -25,7 +25,7 @@ class Strategy():
         self.apiKey = self.credentials.get("apiKey")
         self.secretKey = self.credentials.get("secretKey")
         self.token = None
-        self.jainam_instance = None 
+        self.jainam_instance = None
         self.leg1_status = 'closed'
         self.leg2_status = 'closed' 
         self.order_data = {}
@@ -48,7 +48,7 @@ class Strategy():
         self.load_session()
         self.login()
 
-    def get_ltp(self, instruments, time1=0.08):
+    def get_ltp(self, instruments, time1=0.02):
         if self.exchange == 'NSE':
             exchange = 'NFO'
         elif self.exchange == 'BSE':
@@ -58,27 +58,39 @@ class Strategy():
         time.sleep(sleep)
         return ltp
 
-    def start_price_prefetch(self):
-        self.prefetch_thread = threading.Thread(target=self._price_prefetch_loop)
-        self.prefetch_thread.start()
+    # def start_price_prefetch(self):
+    #     self.prefetch_thread = threading.Thread(target=self._price_prefetch_loop)
+    #     self.prefetch_thread.start()
 
-    def stop_price_prefetch(self):
-        if self.prefetch_thread:
-            self.prefetch_stop_event.set()
-            self.prefetch_thread.join()
+    # def stop_price_prefetch(self):
+    #     if self.prefetch_thread:
+    #         self.prefetch_stop_event.set()
+    #         self.prefetch_thread.join()
 
-    def _price_prefetch_loop(self):
-        while not self.prefetch_stop_event.is_set():
-            # does not matter if we pass the instruments from leg1 or leg2 as find_new_instruments only uses the expiry
-            instruments = find_new_instruments(self.leg1_data.get('instrument'))
-            if self.exchange == 'NSE':
-                exchange = 'NFO'
-            elif self.exchange == 'BSE':
-                exchange = 'BFO'
-            websocket_manager.update_price_cache(instruments, exchange)
-            time.sleep(2)
+    # def _price_prefetch_loop(self):
+    #     while not self.prefetch_stop_event.is_set():
+    #         # does not matter if we pass the instruments from leg1 or leg2 as find_new_instruments only uses the expiry
+    #         instruments = find_new_instruments(self.leg1_data.get('instrument'))
+    #         if self.exchange == 'NSE':
+    #             exchange = 'NFO'
+    #         elif self.exchange == 'BSE':
+    #             exchange = 'BFO'
+    #         websocket_manager.update_price_cache(instruments, exchange)
+    #         time.sleep(2)
 
             # load credentials from the credentials file
+
+    def prefetch_ltp(self):
+        instruments = find_new_instruments(self.leg1_data.get('instrument'))
+        if self.exchange == 'NSE':
+            exchange = 'NFO'
+        elif self.exchange == 'BSE':
+            exchange = 'BFO'
+        success = self.ws_client._get_ltp(instruments, exchange)
+        if success:
+            print("Price prefetch successful.")
+
+
     def load_credentials(self):
         try:
             with open(self.credentials_file) as file:
@@ -298,6 +310,8 @@ class Strategy():
             self.get_order_from_frontend(data, user_email=data.get('useremail', 'test@gmail.com'))
             entry_time = self.order_data['entryTime']
 
+            self.prefetch_ltp()
+            time.sleep(2)
             while datetime.now() < entry_time:
                 time_left = entry_time - datetime.now()
                 print(f"Waiting to start. Time left: {time_left}")
@@ -307,13 +321,13 @@ class Strategy():
                 print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
                 return
 
-            self.start_price_prefetch()
+            # self.start_price_prefetch()
             
             status1 = self.open_leg(1)
             print(f"leg1 status>> {status1}")
 
             status2 = self.open_leg(2)
-            print(f"leg1 status>> {status2}")
+            print(f"leg2 status>> {status2}")
 
             if status1 is True and status2 is True:
                 print("Both legs opened successfully.")
@@ -344,7 +358,7 @@ class Strategy():
             self.cleanup()
 
     def cleanup(self):  # need to cleanup startegy too
-        self.stop_price_prefetch()
+        # self.stop_price_prefetch()
         self.close_all_positions()
         logger.info("Strategy cleanup completed")
 
@@ -600,7 +614,7 @@ class Strategy():
                 print("No open leg found. Cannot select new leg.")
                 return None
 
-            existing_leg_price = self.get_ltp([existing_leg]).get(existing_leg)
+            existing_leg_price = self.get_ltp([existing_leg], time1=0.1).get(existing_leg)
             if not existing_leg_price: 
                 print(f"Failed to get price for existing leg: {existing_leg}")
                 return None
@@ -631,7 +645,7 @@ class Strategy():
             for i in range(0, len(opposite_type_instruments), BATCH_SIZE):
                 batch = opposite_type_instruments[i:i+BATCH_SIZE]
                 start_time = time.time()
-                batch_prices = websocket_manager.get_cached_prices(batch)
+                batch_prices = self.get_ltp(batch)
                 elapsed_time = time.time() - start_time
                 print(f"Time to get batch prices: {elapsed_time:.6f} seconds")
                 if batch_prices:
@@ -768,15 +782,15 @@ class Strategy():
             if new_leg_instrument:
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL1']
-                instrumentL1 = new_leg_instrument
-                quantityL1 = new_quantity
-                orderTypeL1 = self.order_type['orderTypeL1']
-                productTypeL1 = self.order_type['productTypeL1']
-                self.leg1_data = {
-                    'instrument': instrumentL1,
-                    'orderType': orderTypeL1,
-                    'productType': productTypeL1,
-                    'quantity': quantityL1
+                instrumentL2 = new_leg_instrument
+                quantityL2 = new_quantity
+                orderTypeL2 = self.order_type['orderTypeL1']
+                productTypeL2 = self.order_type['productTypeL1']
+                self.leg2_data = {
+                    'instrument': instrumentL2,
+                    'orderType': orderTypeL2,
+                    'productType': productTypeL2,
+                    'quantity': quantityL2
                 }
 
                 status = self.open_new_leg()
@@ -791,15 +805,15 @@ class Strategy():
             if new_leg_instrument:
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL2']
-                instrumentL2 = new_leg_instrument
-                quantityL2 = new_quantity
-                orderTypeL2 = self.order_type['orderTypeL2']
-                productTypeL2 = self.order_type['productTypeL2']    
-                self.leg2_data = {
-                    'instrument': instrumentL2,
-                    'orderType': orderTypeL2,
-                    'productType': productTypeL2,
-                    'quantity': quantityL2
+                instrumentL1 = new_leg_instrument
+                quantityL1 = new_quantity
+                orderTypeL1 = self.order_type['orderTypeL2']
+                productTypeL1 = self.order_type['productTypeL2']
+                self.leg1_data = {
+                    'instrument': instrumentL1,
+                    'orderType': orderTypeL1,
+                    'productType': productTypeL1,
+                    'quantity': quantityL1
                 }
                 status = self.open_new_leg()
                 if status is False:

@@ -195,14 +195,14 @@ def start_strategy():
     print("Received data:", data)
 
     required_fields = ['entryTime', 'exitTime', 'adjustment', 'adjustmentCycle', 'maxLoss', 'target', 'leg1', 'leg2']
-    # for field in required_fields:
-    #     if field not in data:
-    #         return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
-    #
-    # strategy_id = str(uuid.uuid4())
-    # strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
+    for field in required_fields:
+        if field not in data:
+            return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
 
-    return jsonify({'status': 'Strategy created and started successfully', 'strategy_id': 'test'})
+    strategy_id = str(uuid.uuid4())
+    strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
+
+    return jsonify({'status': 'Strategy created and started successfully', 'strategy_id': strategy_id})
 
 @app.route('/jainam/stop-strategy', methods=['POST'])
 def stop_strategy():
@@ -214,25 +214,25 @@ def stop_strategy():
     success = strategy_manager.stop_strategy(strategy_id)
     return jsonify({'success': success})
 
-@app.route('/jainam/close-l1', methods=['POST'])
-def close_l1():
-    strategy_id = request.json.get('strategy_id')
-    if not strategy_id:
-        return jsonify({'status': 'error', 'message': 'Missing strategy_id'}), 400
-
-    print(f'Request to close leg 1 for strategy {strategy_id}')
-    closing_l1 = strategy_manager.close_leg(strategy_id, 1)
-    return jsonify({'status': 'Leg 1 closed successfully', 'closing_l1': closing_l1})
-
-@app.route('/jainam/close-l2', methods=['POST'])
-def close_l2():
-    strategy_id = request.json.get('strategy_id')
-    if not strategy_id:
-        return jsonify({'status': 'error', 'message': 'Missing strategy_id'}), 400
-
-    print(f'Request to close leg 2 for strategy {strategy_id}')
-    closing_l2 = strategy_manager.close_leg(strategy_id, 2)
-    return jsonify({'status': 'Leg 2 closed successfully', 'closing_l2': closing_l2})
+# @app.route('/jainam/close-l1', methods=['POST'])
+# def close_l1():
+#     strategy_id = request.json.get('strategy_id')
+#     if not strategy_id:
+#         return jsonify({'status': 'error', 'message': 'Missing strategy_id'}), 400
+#
+#     print(f'Request to close leg 1 for strategy {strategy_id}')
+#     closing_l1 = strategy_manager.close_leg(strategy_id, 1)
+#     return jsonify({'status': 'Leg 1 closed successfully', 'closing_l1': closing_l1})
+#
+# @app.route('/jainam/close-l2', methods=['POST'])
+# def close_l2():
+#     strategy_id = request.json.get('strategy_id')
+#     if not strategy_id:
+#         return jsonify({'status': 'error', 'message': 'Missing strategy_id'}), 400
+#
+#     print(f'Request to close leg 2 for strategy {strategy_id}')
+#     closing_l2 = strategy_manager.close_leg(strategy_id, 2)
+#     return jsonify({'status': 'Leg 2 closed successfully', 'closing_l2': closing_l2})
 
 def emit_strategy_status():
     while True:
