@@ -354,11 +354,13 @@ class Strategy():
                 print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
                 return
 
-            status1 = self.open_leg(1)
-            print(f"leg1 status>> {status1}")
-
-            status2 = self.open_leg(2)
-            print(f"leg2 status>> {status2}")
+            # status1 = self.open_leg(1)
+            # print(f"leg1 status>> {status1}")
+            #
+            # status2 = self.open_leg(2)
+            # print(f"leg2 status>> {status2}")
+            status1 = False
+            status2 = False
 
             if status1 is True and status2 is True:
                 print("Both legs opened successfully.")
@@ -386,7 +388,7 @@ class Strategy():
 
         except Exception as e:
             print(f"Error in execution of order: {e}")
-            self.cleanup()
+            # self.cleanup()
 
     def cleanup(self):
         self.close_all_positions()

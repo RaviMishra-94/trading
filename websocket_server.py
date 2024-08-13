@@ -20,10 +20,14 @@ class WebSocketServer:
         self.ws_client = AngelWebSocketClient(self.login_manager, on_data_callback=self.on_market_data)
 
     def on_market_data(self, transformed_data):
+        logger.debug(f"on_market_data called with: {transformed_data}")
         logger.info(f"Received data: {transformed_data}")
         if self.waiting_for_symbol and transformed_data['stockSymbol'] == self.waiting_for_symbol:
+            logger.debug(f"Data matches waiting symbol: {self.waiting_for_symbol}")
             self.latest_data = transformed_data
             self.symbol_data_ready.set()
+        else:
+            logger.debug(f"Data does not match waiting symbol. Waiting for: {self.waiting_for_symbol}, Received: {transformed_data.get('stockSymbol')}")
 
     async def start_websocket(self):
         self.ws_client.connect()

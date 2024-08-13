@@ -127,11 +127,15 @@ class AngelWebSocketClient:
         logger.error(f"WebSocket error: {error}")
 
     def on_data(self, wsapp, message):
+        # logger.debug(f"Raw message received: {message}")
         data = json.loads(message) if isinstance(message, str) else message
-        transformed_data = transform_market_data(data)  # changes token to symbol
-        # logger.info(f"Received data: {transformed_data}")
+        transformed_data = transform_market_data(data)
+        # logger.debug(f"Transformed data: {transformed_data}")
         if self.on_data_callback:
+            logger.debug("Calling on_data_callback")
             self.on_data_callback(transformed_data)
+        else:
+            logger.warning("on_data_callback is not set")
 
     def connect(self):
         if not self.sws:
