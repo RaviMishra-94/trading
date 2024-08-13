@@ -36,7 +36,6 @@ class RateMeasurer:
             return 0
         return (len(self.timestamps) - 1) / elapsed_time
 
-rate_measurer = RateMeasurer()
 
 class WebsocketLoginManager:
     def __init__(self):
@@ -99,16 +98,16 @@ class WebsocketLoginManager:
             return False
 
 class AngelWebSocketClient:
-    def __init__(self, login_manager: WebsocketLoginManager):
+    def __init__(self, login_manager: WebsocketLoginManager, on_data_callback):
         self.login_manager = login_manager
         self.login_manager.login()
         self.api_key = login_manager.apiKey
         self.client_code = login_manager.client_code
         self.auth_token = login_manager.auth_token
         self.feed_token = login_manager.feed_token
+        self.on_data_callback = on_data_callback
         self.sws = None
         self.is_running = False
-        self.latest_prices = {}
         self.setup_websocket()
       
     def setup_websocket(self):
@@ -128,18 +127,11 @@ class AngelWebSocketClient:
         logger.error(f"WebSocket error: {error}")
 
     def on_data(self, wsapp, message):
-        try:
-            data = json.loads(message) if isinstance(message, str) else message
-            transformed_data = transform_market_data(data)
-            # logger.info(f"Received data: {transformed_data}")
-            # Put the transformed data into the shared queue
-            # data_queue.put(transformed_data)
-            self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
-        except Exception as e:
-            logger.error(f"Error processing message: {str(e)}")
-
-    def get_latest_price(self, instrument):
-        return self.latest_prices.get(instrument, None)
+        data = json.loads(message) if isinstance(message, str) else message
+        transformed_data = transform_market_data(data)  # changes token to symbol
+        # logger.info(f"Received data: {transformed_data}")
+        if self.on_data_callback:
+            self.on_data_callback(transformed_data)
 
     def connect(self):
         if not self.sws:
@@ -153,7 +145,7 @@ class AngelWebSocketClient:
             self.sws.close_connection()
         logger.info("AngelWebSocketClient disconnected")
 
-    def subscribe(self, symbols: str, exchange: str, segment: str, mode: int = 1) -> bool:
+    def subscribe(self, symbols: list, exchange: str, segment: str, mode: int = 1) -> bool:
         if not self.sws or not self.is_running:
             logger.info("WebSocket not connected. Connecting now...")
             self.connect()
@@ -215,7 +207,7 @@ class AngelWebSocketClient:
         }
         return exchange_types.get(exchange.upper(), 1) 
         
-    def _get_token_list(self, symbols: str) -> List[Dict[str, List[str]]]:
+    def _get_token_list(self, symbols: list) -> List[str]:
         tokens = get_token_from_symbol_FnO(symbols)
         if not tokens:
             logger.error(f"No tokens found for symbol: {symbols}")

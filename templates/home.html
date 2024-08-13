@@ -12,10 +12,6 @@
         .leg-row {
             background-color: #ffffff;
         }
-        .table th {
-            background-color: #e9ecef;
-            white-space: nowrap;
-        }
         .btn-close-position {
             margin-left: 5px;
         }
@@ -24,18 +20,32 @@
             justify-content: space-between;
             align-items: center;
         }
-        .actions-column {
-            min-width: 350px;
-        }
         .btn {
             margin: 0 2px;
         }
         .table-responsive {
             overflow-x: auto;
         }
+        .actions-column {
+            width: 1% !important; /* Force the narrowest possible width */
+            white-space: nowrap;
+            padding: 0 !important; /* Remove padding */
+        }
         .table {
             width: 100%;
             min-width: 1000px;
+            table-layout: auto; /* Allow automatic column width adjustment */
+        }
+        .table td, .table th {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .close-position {
+            padding: 0.25rem 0.5rem; /* Reduce button padding */
+            font-size: 0.875rem; /* Slightly reduce font size */
+            line-height: 1.5;
+            border-radius: 0.2rem;
         }
     </style>
 </head>

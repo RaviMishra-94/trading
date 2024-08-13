@@ -67,7 +67,6 @@ class StrategyManager:
             except Exception as e:
                 logger.error(f"Error during strategy cleanup: {str(e)}")
             finally:
-                # strategy.stop_price_prefetch()
                 del self.strategies[strategy_id]
                 logger.info(f"Strategy {strategy_id} removed")
     

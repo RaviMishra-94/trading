@@ -100,7 +100,7 @@ function updateStrategiesTable() {
             <th>Target</th>
             <th>Total PNL</th>
             <th>Adjustments</th>
-            <th class="text-center actions-column">Actions</th>
+            <th>Actions</th>
         </tr>
     `;
     table.appendChild(thead);
@@ -123,8 +123,8 @@ function updateStrategiesTable() {
             <td class="text-center">${status.order_data.target.value} ${status.order_data.target.type}</td>
             <td class="text-center">${status.total_pnl.toFixed(2)}</td>
             <td class="text-center">${status.adjustment_count}</td>
-            <td class="text-center action-buttons">
-                <button class="btn btn-danger btn-sm close-position" data-strategy-id="${strategyId}">Close position</button>
+            <td>
+                <button class="btn btn-danger btn-sm close-position" data-strategy-id="${strategyId}">Close Positions</button>
             </td>
         `;
         tbody.appendChild(row);

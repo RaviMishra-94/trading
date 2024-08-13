@@ -2,18 +2,18 @@ from flask import Flask, render_template, request, redirect, url_for, session, j
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_pymongo import PyMongo
 from bson.objectid import ObjectId
-import os, requests
 from urllib.parse import urlencode
 from datetime import timedelta
-from core.strategy import Strategy
-from core.strategy_manager import StrategyManager  
-from threading import Thread
-import threading, time
-from flask_socketio import SocketIO, emit
-import uuid  
-from core.ws_manager import websocket_manager
-import json
-from datetime import datetime
+from core.strategy_manager import StrategyManager
+from flask_socketio import SocketIO
+import os
+import requests
+import uuid
+import threading
+import time
+
+
+
 
 app = Flask(__name__)
 socketio = SocketIO(app, cors_allowed_origins="*")
@@ -165,7 +165,7 @@ def send_static(path):
     return send_from_directory('static', path)
 
 def prepare_token_request(url, code=None, **kwargs):
-    from urllib.parse import urlparse, urlencode
+    from urllib.parse import urlencode
     
     client_id = GOOGLE_CLIENT_ID
     client_secret = GOOGLE_CLIENT_SECRET
@@ -214,34 +214,11 @@ def stop_strategy():
     success = strategy_manager.stop_strategy(strategy_id)
     return jsonify({'success': success})
 
-# @app.route('/jainam/close-l1', methods=['POST'])
-# def close_l1():
-#     strategy_id = request.json.get('strategy_id')
-#     if not strategy_id:
-#         return jsonify({'status': 'error', 'message': 'Missing strategy_id'}), 400
-#
-#     print(f'Request to close leg 1 for strategy {strategy_id}')
-#     closing_l1 = strategy_manager.close_leg(strategy_id, 1)
-#     return jsonify({'status': 'Leg 1 closed successfully', 'closing_l1': closing_l1})
-#
-# @app.route('/jainam/close-l2', methods=['POST'])
-# def close_l2():
-#     strategy_id = request.json.get('strategy_id')
-#     if not strategy_id:
-#         return jsonify({'status': 'error', 'message': 'Missing strategy_id'}), 400
-#
-#     print(f'Request to close leg 2 for strategy {strategy_id}')
-#     closing_l2 = strategy_manager.close_leg(strategy_id, 2)
-#     return jsonify({'status': 'Leg 2 closed successfully', 'closing_l2': closing_l2})
-
 def emit_strategy_status():
     while True:
         try:
-            # print(f"Number of strategies: {len(strategy_manager.strategies)}")
-            # print(strategy_manager.strategies)
             for strategy_id, strategy in strategy_manager.strategies.items():
                 status = strategy['strategy'].get_status()
-                # status = strategy.get_status() 
                 socketio.emit('strategy_update', {
                     'strategy_id': strategy_id,
                     'status': status
@@ -258,88 +235,19 @@ def handle_connect():
 def handle_disconnect():
     print("Client disconnected")
 
-websocket_manager.start()
 
 if __name__ == '__main__':
     flask_thread = threading.Thread(target=app.run, kwargs={'port': 5000})
     flask_thread.start()
 
     socketio.start_background_task(emit_strategy_status)
-    
+
     try:
+        # Keep the main thread alive
         while True:
-            pass
+            time.sleep(1)
     except KeyboardInterrupt:
-        websocket_manager.stop()
-        # for strategy_id in list(strategy_manager.strategies.keys()):
-        #     strategy_manager.cleanup_strategy(strategy_id)
         print("Shutting down...")
 
 
-####################################to be used when logic is implemented####################################
-# to test websocket externally
-# @app.route('/subscribe', methods=['POST'])
-# def subscribe():
-#     strategy_id = request.json.get('strategy_id')
-#     if not strategy_id:
-#         return jsonify({"error": "Missing strategy_id"}), 400
 
-#     strategy = strategy_manager.get_strategy(strategy_id)
-#     if not strategy or not strategy.ws_client:
-#         return jsonify({"error": "Strategy or WebSocket client not found"}), 500
-
-#     data = request.json
-#     symbol = data.get('symbol')
-#     exchange = data.get('exchange')
-#     segment = data.get('segment')
-#     mode = data.get('mode', 1)
-
-#     if not all([symbol, exchange, segment]):
-#         return jsonify({"error": "Missing required parameters"}), 400
-
-#     if strategy.ws_client.subscribe(symbol, exchange, segment, mode):
-#         return jsonify({"message": f"Subscribed to {symbol} on {exchange} ({segment})"}), 200
-#     else:
-#         return jsonify({"error": "Subscription failed"}), 500
-
-# to test websocket externally
-# @app.route('/unsubscribe', methods=['POST'])
-# def unsubscribe():
-#     strategy_id = request.json.get('strategy_id')
-#     if not strategy_id:
-#         return jsonify({"error": "Missing strategy_id"}), 400
-
-#     strategy = strategy_manager.get_strategy(strategy_id)
-#     if not strategy or not strategy.ws_client:
-#         return jsonify({"error": "Strategy or WebSocket client not found"}), 500
-
-#     data = request.json
-#     symbol = data.get('symbol')
-#     exchange = data.get('exchange')
-#     segment = data.get('segment')
-#     mode = data.get('mode', 1)
-
-#     if not all([symbol, exchange, segment]):
-#         return jsonify({"error": "Missing required parameters"}), 400
-
-#     if strategy.ws_client.unsubscribe(symbol, exchange, segment, mode):
-#         return jsonify({"message": f"Unsubscribed from {symbol} on {exchange} ({segment})"}), 200
-#     else:
-#         return jsonify({"error": "Unsubscription failed"}), 500
-
-# to test get_ltp in strategy
-# @app.route('/get-ltp', methods=['POST'])  
-# def get_ltp():
-#     strategy_id = request.json.get('strategy_id')
-#     if not strategy_id:
-#         return jsonify({"error": "Missing strategy_id"}), 400
-
-#     strategy = strategy_manager.get_strategy(strategy_id)
-#     if not strategy:
-#         return jsonify({"error": "Strategy not found"}), 500
-
-#     data = request.json
-#     symbol = data.get('symbol')
-   
-#     ltp = strategy.get_ltp(symbol)
-#     return jsonify({"ltp": ltp})
