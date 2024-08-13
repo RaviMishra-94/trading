@@ -3,4 +3,5 @@ body/__pycache__/
 __pycache__/
 xts_logs/
 logs/
-
+vcs.xml
+Project_Default.xml
