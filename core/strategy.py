@@ -8,7 +8,6 @@ import time
 from logzero import logger
 from typing import Set
 from .common.db_manager import DbManager
-import requests
 import json
 import threading
 
@@ -16,7 +15,7 @@ script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'websocket_angelone_FnO', 'scrip_master.db')
 
 class Strategy():
-    def __init__(self):
+    def __init__(self, websocket_client):
         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
         self.credentials_dir = os.path.join(self.root_dir, 'credentials')
         self.session_file = os.path.join(self.credentials_dir, 'session.json')
@@ -47,8 +46,12 @@ class Strategy():
         self.pe_prices = {}
         self.ce_instruments = []
         self.pe_instruments = []
+        self.all_instruments = []
         self.fetch_thread = None
         self.stop_fetching = threading.Event()
+        self.websocket_client = websocket_client
+        self.subscribe_thread = None
+        self.stop_subscribing = threading.Event()
         self.load_credentials()
         self.load_session()
         self.login()
@@ -71,19 +74,68 @@ class Strategy():
         self.fetch_thread.join()
         print("Stopped continuous price fetching.")
 
-    def _fetch_prices_continuously(self, interval=0.1):
+    def _fetch_prices_continuously(self, interval=2):
         while not self.stop_fetching.is_set():
-            starttime = time.time()
-            ce_ltp = self.get_multiple_ltp_app(self.ce_instruments)
-            pe_ltp = self.get_multiple_ltp_app(self.pe_instruments)
-            timetaken = time.time() - starttime
-            print(f"Time taken to fetch prices: {timetaken:.6f} seconds")
+            # starttime = time.time()
+            ce_ltp = self.get_ce_ltp(self.ce_instruments)
+            pe_ltp = self.get_pe_ltp(self.pe_instruments)
+            # all_instrument_ltp = {**ce_ltp, **pe_ltp}
+            # timetaken = time.time() - starttime
+            # print(f"Time taken to fetch prices: {timetaken:.6f} seconds")
             with threading.Lock():
-                # self.ce_prices.update(ce_ltp)
-                # self.pe_prices.update(pe_ltp)
                 self.ce_prices = ce_ltp
                 self.pe_prices = pe_ltp
             time.sleep(interval)
+
+    def start_continuous_subscription(self):
+        if self.subscribe_thread is not None and self.subscribe_thread.is_alive():
+            print("Continuous subscription is already running.")
+            return
+
+        self.stop_subscribing.clear()
+        self.subscribe_thread = threading.Thread(target=self._subscribe_continuously)
+        self.subscribe_thread.start()
+        print("Started continuous subscription.")
+
+    def stop_continuous_subscription(self):
+        if self.subscribe_thread is None or not self.subscribe_thread.is_alive():
+            print("Continuous subscription is not running.")
+            return
+        self.stop_subscribing.set()
+        self.subscribe_thread.join()
+        print("Stopped continuous subscription.")
+
+    def _subscribe_continuously(self, interval=10):
+        while not self.stop_subscribing.is_set():
+            try:
+                if self.exchange == 'NSE':
+                    exchange = 'NFO'
+                elif self.exchange == 'BSE':
+                    exchange = 'BFO'
+                else:
+                    print(f"Unknown exchange: {self.exchange}")
+                    return
+
+                success = self.websocket_client.subscribe(self.all_instruments, exchange)
+                if success:
+                    print(f"Subscription successful at {time.strftime('%Y-%m-%d %H:%M:%S')}")
+                else:
+                    print(f"Subscription failed at {time.strftime('%Y-%m-%d %H:%M:%S')}")
+            except Exception as e:
+                print(f"Error during subscription: {str(e)}")
+
+            time.sleep(interval)
+
+    def get_pe_ltp(self, pe_instruments):
+        ltp = self.websocket_client.get_latest_price()
+        return {instrument: ltp.get(instrument) for instrument in pe_instruments}
+
+    def get_ce_ltp(self, ce_instruments):
+        ltp = self.websocket_client.get_latest_price()
+        return {instrument: ltp.get(instrument) for instrument in ce_instruments}
+
+    def get_ltp(self, instrument):
+        return self.websocket_client.get_ltp_ws(instrument)
 
     def prefetched_ce_prices(self):
         with threading.Lock():
@@ -93,43 +145,9 @@ class Strategy():
         with threading.Lock():
             return self.pe_prices
 
-    def get_ltp(self, instruments):
-        if not isinstance(instruments, list):
-            raise ValueError("instruments must be a list of strings")
-
-        if self.exchange == 'NSE':
-            exchange = 'NFO'
-        elif self.exchange == 'BSE':
-            exchange = 'BFO'
-        else:
-            print(f"Unsupported exchange: {self.exchange}")
-            return {instrument: None for instrument in instruments}
-
-        ltp_data = {}
-        for instrument in instruments:
-            ltp = get_ltp_app(instrument, exchange)
-            ltp_data[instrument] = ltp
-            if ltp is not None:
-                print(f"LTP for {instrument}: {ltp}")
-            else:
-                print(f"Failed to get LTP for {instrument}")
-
-        return ltp_data
-
-    def get_multiple_ltp_app(self, instruments):
-        if not isinstance(instruments, list):
-            raise ValueError("instruments must be a list of strings")
-
-        if self.exchange == 'NSE':
-            exchange = 'NFO'
-        elif self.exchange == 'BSE':
-            exchange = 'BFO'
-
-        ltps = get_multiple_ltp_app(instruments, exchange)
-        return ltps
-
     def prefetch_sub(self):
         instruments = find_new_instruments(self.leg1_data.get('instrument', self.leg2_data.get('instrument')))
+        self.all_instruments = instruments
         self.ce_instruments = [instrument for instrument in instruments if 'CE' in instrument]
         self.pe_instruments = [instrument for instrument in instruments if 'PE' in instrument]
         if self.exchange == 'NSE':
@@ -137,11 +155,11 @@ class Strategy():
         elif self.exchange == 'BSE':
             exchange = 'BFO'
 
-        success, message = subscribe_app(instruments, exchange)
+        success = self.websocket_client.subscribe(instruments, exchange)
         if success:
-            print(f"Price prefetch successful: {message}")
+            print(f"subscirbed successful")
         else:
-            print(f"Price prefetch failed: {message}")
+            print(f"subscription failed")
 
     def load_credentials(self):
         try:
@@ -361,7 +379,8 @@ class Strategy():
             self.prefetch_sub()
             time.sleep(0.5)
             self.start_price_fetching()
-            time.sleep(0.5)
+            time.sleep(8)  # breathing time for fetching prices, so dictionary of approx 200 instruments is ready
+            self.start_continuous_subscription()
             while datetime.now() < entry_time:
                 time_left = entry_time - datetime.now()
                 print(f"Waiting to start. Time left: {time_left}")
@@ -371,13 +390,12 @@ class Strategy():
                 print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
                 return
 
-            # status1 = self.open_leg(1)
-            # print(f"leg1 status>> {status1}")
-            #
-            # status2 = self.open_leg(2)
-            # print(f"leg2 status>> {status2}")
-            status1 = False
-            status2 = False
+            status1 = self.open_leg(1)
+            print(f"leg1 status>> {status1}")
+
+            status2 = self.open_leg(2)
+            print(f"leg2 status>> {status2}")
+
 
             if status1 is True and status2 is True:
                 print("Both legs opened successfully.")
@@ -409,6 +427,8 @@ class Strategy():
 
     def cleanup(self):
         self.close_all_positions()
+        self.stop_price_fetching()
+        self.stop_continuous_subscription()
         logger.info("Strategy cleanup completed")
 
     # dynamic cycle
@@ -662,7 +682,10 @@ class Strategy():
                 print("No open leg found. Cannot select new leg.")
                 return None
 
-            existing_leg_price = self.get_ltp([existing_leg]).get(existing_leg)
+            if 'CE' in existing_leg:
+                existing_leg_price = self.ce_prices.get(existing_leg)
+            else:
+                existing_leg_price = self.pe_prices.get(existing_leg)
 
             if not existing_leg_price:
                 print(f"Failed to get price for existing leg: {existing_leg}")
@@ -705,7 +728,10 @@ class Strategy():
 
         def get_ltp_with_retry(instrument):
             for attempt in range(max_retries):
-                ltp = self.get_ltp([instrument]).get(instrument)
+                if 'CE' in instrument:
+                    ltp = self.ce_prices.get(instrument)
+                else:
+                    ltp = self.pe_prices.get(instrument)
                 if ltp is not None:
                     return ltp
                 print(
@@ -777,7 +803,10 @@ class Strategy():
 
         def get_ltp_with_retry(instrument):
             for attempt in range(max_retries):
-                ltp = self.get_ltp([instrument]).get(instrument)
+                if 'CE' in instrument:
+                    ltp = self.ce_prices.get(instrument)
+                else:
+                    ltp = self.pe_prices.get(instrument)
                 if ltp is not None:
                     return ltp
                 print(
@@ -850,10 +879,10 @@ class Strategy():
     def calculate_unrealized_pnl(self):
         self.unrealized_pnl = 0
         # if self.leg1_status == 'open':
-        #     current_price = float(self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument']))
+        #     current_price = float(self.get_ltp(self.leg1_data['instrument']))
         #     self.unrealized_pnl += (float(self.order_data['entryPriceL1']) - current_price) * float(self.leg1_data['quantity'])
         # if self.leg2_status == 'open':
-        #     current_price = float(self.get_ltp([self.leg1_data['instrument']]).get(self.leg1_data['instrument']))
+        #     current_price = float(self.get_ltp(self.leg1_data['instrument']))
         #     self.unrealized_pnl += (float(self.order_data['entryPriceL2']) - current_price) * float(self.leg2_data['quantity'])
 
     def calculate_realized_pnl(self):
@@ -1000,67 +1029,3 @@ def exchange_of_instrument(instrument):
     else:
         return "NSE"    
 
-
-def subscribe_app(instruments, exchange):
-    url = "http://localhost:5001/subscribe"
-    payload = {
-        "instruments": instruments,
-        "exchange": exchange
-    }
-    headers = {
-        "Content-Type": "application/json"
-    }
-
-    try:
-        response = requests.post(url, data=json.dumps(payload), headers=headers)
-        response.raise_for_status()
-        result = response.json()
-        return True, result.get("message", "Subscription successful")
-    except requests.exceptions.RequestException as e:
-        return False, f"Subscription failed: {str(e)}"
-
-
-def get_ltp_app(instrument, exchange):
-    url = "http://localhost:5001/get_ltp"
-    payload = {
-        "instrument": instrument,
-        "exchange": exchange
-    }
-    headers = {
-        "Content-Type": "application/json"
-    }
-
-    try:
-        response = requests.post(url, data=json.dumps(payload), headers=headers)
-        response.raise_for_status()
-        result = response.json()
-        ltp = result.get("ltp")
-        if ltp == "No data available":
-            return None, "No data available for the specified instrument"
-        return float(ltp)
-    except requests.exceptions.RequestException as e:
-        return None, f"Failed to get LTP: {str(e)}"
-    except ValueError as e:
-        return None, f"Invalid LTP value received: {str(e)}"
-
-
-def get_multiple_ltp_app(instruments, exchange):
-    url = "http://localhost:5001/get_multiple_ltp"
-    payload = {
-        "instrument": instruments,
-        "exchange": exchange
-    }
-    headers = {
-        "Content-Type": "application/json"
-    }
-
-    try:
-        response = requests.post(url, data=json.dumps(payload), headers=headers)
-        response.raise_for_status()
-        results = response.json()
-        return results
-
-    except requests.exceptions.RequestException as e:
-        return None, f"Failed to get LTP: {str(e)}"
-    except ValueError as e:
-        return None, f"Invalid LTP value received: {str(e)}"

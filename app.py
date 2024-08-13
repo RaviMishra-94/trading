@@ -1,19 +1,21 @@
+# app.py
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory, flash
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
+from core.websocket_angelone_FnO.websocket_angelone_FnO import WebsocketLoginManager, AngelWebSocketClient
 from flask_pymongo import PyMongo
 from bson.objectid import ObjectId
+import os, requests
 from urllib.parse import urlencode
 from datetime import timedelta
+from core.strategy import Strategy
 from core.strategy_manager import StrategyManager
-from flask_socketio import SocketIO
-import os
-import requests
+from threading import Thread
+import threading, time
+from flask_socketio import SocketIO, emit
 import uuid
-import threading
-import time
-
-
-
+from core.ws_manager import websocket_manager
+import json
+from datetime import datetime
 
 app = Flask(__name__)
 socketio = SocketIO(app, cors_allowed_origins="*")
@@ -32,20 +34,24 @@ GOOGLE_DISCOVERY_URL = "https://accounts.google.com/.well-known/openid-configura
 login_manager = LoginManager(app)
 login_manager.login_view = 'login'
 
+
 class User(UserMixin):
     def __init__(self, user_doc):
         self.id = str(user_doc['_id'])
         self.name = user_doc['name']
         self.email = user_doc['email']
 
+
 @login_manager.user_loader
 def load_user(user_id):
     user_doc = mongo.db.users.find_one({"_id": ObjectId(user_id)})
     return User(user_doc) if user_doc else None
 
+
 def is_allowed_user(email):
     allowed_users_doc = mongo.db.allowed_users.find_one({"_id": "legs123456"})
     return allowed_users_doc and email in allowed_users_doc.get('users', [])
+
 
 # Routes
 @app.route('/')
@@ -53,16 +59,17 @@ def is_allowed_user(email):
 def index():
     return render_template('index.html', current_user=current_user)
 
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
         email = request.form['email']
         password = request.form['password']
-        
+
         if not is_allowed_user(email):
             flash('You are not allowed to access this application. Please contact the admin.', 'error')
             return render_template('login.html')
-        
+
         user_doc = mongo.db.users.find_one({"email": email})
         if user_doc and user_doc['password'] == password:  # In production, use proper password hashing
             user = User(user_doc)
@@ -71,14 +78,16 @@ def login():
             return redirect(url_for('index'))
         else:
             flash('Login failed. Invalid email or password.', 'error')
-    
+
     return render_template('login.html')
+
 
 @app.route('/logout')
 @login_required
 def logout():
     logout_user()
     return redirect(url_for('login'))
+
 
 @app.route('/login/google')
 def login_google():
@@ -93,6 +102,7 @@ def login_google():
     })
 
     return redirect(request_uri)
+
 
 @app.route('/authorize/google')
 def authorize_google():
@@ -115,9 +125,10 @@ def authorize_google():
         )
 
         tokens = token_response.json()
-        
+
         userinfo_endpoint = google_provider_cfg["userinfo_endpoint"]
-        user_info = requests.get(userinfo_endpoint, headers={'Authorization': f'Bearer {tokens["access_token"]}'}).json()
+        user_info = requests.get(userinfo_endpoint,
+                                 headers={'Authorization': f'Bearer {tokens["access_token"]}'}).json()
 
         if not is_allowed_user(user_info["email"]):
             flash('You are not allowed to access this application. Please contact the admin.', 'error')
@@ -144,10 +155,12 @@ def authorize_google():
         flash('An error occurred during login. Please try again.', 'error')
         return redirect(url_for('login'))
 
+
 @app.route('/get_content/<page>')
 @login_required
 def get_content(page):
     return render_template(f'{page}.html')
+
 
 @app.route('/api/check-auth')
 @login_required
@@ -160,13 +173,15 @@ def check_auth():
         } if current_user.is_authenticated else None
     })
 
+
 @app.route('/static/<path:path>')
 def send_static(path):
     return send_from_directory('static', path)
 
+
 def prepare_token_request(url, code=None, **kwargs):
-    from urllib.parse import urlencode
-    
+    from urllib.parse import urlparse, urlencode
+
     client_id = GOOGLE_CLIENT_ID
     client_secret = GOOGLE_CLIENT_SECRET
     redirect_uri = kwargs.get('redirect_url', '')
@@ -183,10 +198,14 @@ def prepare_token_request(url, code=None, **kwargs):
     body = urlencode(params)
     return url, headers, body
 
+
 ########## above is the code for login and authentication ##########
 ########## below is the code for strategy execution and emiting data to frontend ##########
 
-strategy_manager = StrategyManager()
+login_manager = WebsocketLoginManager()
+websocket_client = AngelWebSocketClient(login_manager)
+
+strategy_manager = StrategyManager(websocket_client)
 
 
 @app.route('/jainam/start-strategy', methods=['POST'])
@@ -204,6 +223,7 @@ def start_strategy():
 
     return jsonify({'status': 'Strategy created and started successfully', 'strategy_id': strategy_id})
 
+
 @app.route('/jainam/stop-strategy', methods=['POST'])
 def stop_strategy():
     strategy_id = request.json.get('strategy_id')
@@ -214,11 +234,15 @@ def stop_strategy():
     success = strategy_manager.stop_strategy(strategy_id)
     return jsonify({'success': success})
 
+
 def emit_strategy_status():
     while True:
         try:
+            # print(f"Number of strategies: {len(strategy_manager.strategies)}")
+            # print(strategy_manager.strategies)
             for strategy_id, strategy in strategy_manager.strategies.items():
                 status = strategy['strategy'].get_status()
+                # status = strategy.get_status()
                 socketio.emit('strategy_update', {
                     'strategy_id': strategy_id,
                     'status': status
@@ -227,13 +251,19 @@ def emit_strategy_status():
             print(f"Error in emit_strategy_status: {str(e)}")
         time.sleep(1)
 
+
 @socketio.on('connect')
 def handle_connect():
     print("Client connected")
 
+
 @socketio.on('disconnect')
 def handle_disconnect():
     print("Client disconnected")
+
+def start_websocket_client():
+    websocket_client.connect()
+
 
 
 if __name__ == '__main__':
@@ -242,12 +272,13 @@ if __name__ == '__main__':
 
     socketio.start_background_task(emit_strategy_status)
 
+    websocket_thread = threading.Thread(target=start_websocket_client)
+    websocket_thread.start()
+
     try:
-        # Keep the main thread alive
         while True:
-            time.sleep(1)
+            pass
     except KeyboardInterrupt:
+        websocket_manager.stop()
         print("Shutting down...")
-
-
 
