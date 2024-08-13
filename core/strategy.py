@@ -71,13 +71,18 @@ class Strategy():
         self.fetch_thread.join()
         print("Stopped continuous price fetching.")
 
-    def _fetch_prices_continuously(self, interval=1):
+    def _fetch_prices_continuously(self, interval=0.1):
         while not self.stop_fetching.is_set():
-            ce_ltp = self.get_ltp(self.ce_instruments)
-            pe_ltp = self.get_ltp(self.pe_instruments)
+            starttime = time.time()
+            ce_ltp = self.get_multiple_ltp_app(self.ce_instruments)
+            pe_ltp = self.get_multiple_ltp_app(self.pe_instruments)
+            timetaken = time.time() - starttime
+            print(f"Time taken to fetch prices: {timetaken:.6f} seconds")
             with threading.Lock():
-                self.ce_prices.update(ce_ltp)
-                self.pe_prices.update(pe_ltp)
+                # self.ce_prices.update(ce_ltp)
+                # self.pe_prices.update(pe_ltp)
+                self.ce_prices = ce_ltp
+                self.pe_prices = pe_ltp
             time.sleep(interval)
 
     def prefetched_ce_prices(self):
@@ -110,6 +115,18 @@ class Strategy():
                 print(f"Failed to get LTP for {instrument}")
 
         return ltp_data
+
+    def get_multiple_ltp_app(self, instruments):
+        if not isinstance(instruments, list):
+            raise ValueError("instruments must be a list of strings")
+
+        if self.exchange == 'NSE':
+            exchange = 'NFO'
+        elif self.exchange == 'BSE':
+            exchange = 'BFO'
+
+        ltps = get_multiple_ltp_app(instruments, exchange)
+        return ltps
 
     def prefetch_sub(self):
         instruments = find_new_instruments(self.leg1_data.get('instrument', self.leg2_data.get('instrument')))
@@ -1020,7 +1037,29 @@ def get_ltp_app(instrument, exchange):
         ltp = result.get("ltp")
         if ltp == "No data available":
             return None, "No data available for the specified instrument"
-        return float(ltp), "LTP retrieved successfully"
+        return float(ltp)
+    except requests.exceptions.RequestException as e:
+        return None, f"Failed to get LTP: {str(e)}"
+    except ValueError as e:
+        return None, f"Invalid LTP value received: {str(e)}"
+
+
+def get_multiple_ltp_app(instruments, exchange):
+    url = "http://localhost:5001/get_multiple_ltp"
+    payload = {
+        "instrument": instruments,
+        "exchange": exchange
+    }
+    headers = {
+        "Content-Type": "application/json"
+    }
+
+    try:
+        response = requests.post(url, data=json.dumps(payload), headers=headers)
+        response.raise_for_status()
+        results = response.json()
+        return results
+
     except requests.exceptions.RequestException as e:
         return None, f"Failed to get LTP: {str(e)}"
     except ValueError as e:

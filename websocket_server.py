@@ -5,6 +5,8 @@ import asyncio
 from logzero import logger
 import threading
 from flask_cors import CORS
+from collections import defaultdict
+from functools import wraps
 
 app = Flask(__name__)
 CORS(app, resources={r"/*": {"origins": "*"}})
@@ -16,18 +18,18 @@ class WebSocketServer:
         self.subscribed_instruments = set()
         self.waiting_for_symbol = None
         self.symbol_data_ready = asyncio.Event()
-        self.latest_data = None
+        self.latest_data = defaultdict(dict)
+        self.data_events = defaultdict(asyncio.Event)
         self.ws_client = AngelWebSocketClient(self.login_manager, on_data_callback=self.on_market_data)
 
     def on_market_data(self, transformed_data):
         logger.debug(f"on_market_data called with: {transformed_data}")
-        logger.info(f"Received data: {transformed_data}")
-        if self.waiting_for_symbol and transformed_data['stockSymbol'] == self.waiting_for_symbol:
-            logger.debug(f"Data matches waiting symbol: {self.waiting_for_symbol}")
-            self.latest_data = transformed_data
-            self.symbol_data_ready.set()
+        symbol = transformed_data.get('stockSymbol')
+        if symbol:
+            self.latest_data[symbol] = transformed_data
+            self.data_events[symbol].set()
         else:
-            logger.debug(f"Data does not match waiting symbol. Waiting for: {self.waiting_for_symbol}, Received: {transformed_data.get('stockSymbol')}")
+            logger.warning(f"Received data without stockSymbol: {transformed_data}")
 
     async def start_websocket(self):
         self.ws_client.connect()
@@ -47,17 +49,44 @@ class WebSocketServer:
         return True, "Already subscribed to all instruments"
 
     async def get_ltp(self, instrument, exchange):
-        self.waiting_for_symbol = instrument
         subscribed, message = await self.subscribe([instrument], exchange)
         if not subscribed:
             return f"Failed to subscribe to instrument: {message}"
-        self.symbol_data_ready.clear()
-        await self.symbol_data_ready.wait()
-        self.waiting_for_symbol = None
-        result = self.latest_data[
-            'last_traded_price'] if self.latest_data and 'last_traded_price' in self.latest_data else "No data available"
-        self.latest_data = None
-        return result
+        
+        try:
+            # Wait for the data event to be set
+            await asyncio.wait_for(self.data_events[instrument].wait(), timeout=5.0)
+            
+            # Clear the event for the next update
+            self.data_events[instrument].clear()
+            
+            # Get the latest data
+            data = self.latest_data.get(instrument, {})
+            return data.get('last_traded_price', "No data available")
+        except asyncio.TimeoutError:
+            return "Timeout waiting for data"
+        
+    async def get_multiple_ltp(self, instruments, exchange):
+        subscribed, message = await self.subscribe(instruments, exchange)
+        if not subscribed:
+            return f"Failed to subscribe to instruments: {message}"
+        
+        results = {}
+        for instrument in instruments:
+            try:
+                # Wait for the data event to be set
+                await asyncio.wait_for(self.data_events[instrument].wait(), timeout=5.0)
+                
+                # Clear the event for the next update
+                self.data_events[instrument].clear()
+                
+                # Get the latest data
+                data = self.latest_data.get(instrument, {})
+                results[instrument] = data.get('last_traded_price', None)
+            except asyncio.TimeoutError:
+                results[instrument] = "Timeout waiting for data"
+        
+        return results
 
 
 websocket_server = WebSocketServer()
@@ -74,9 +103,15 @@ def run_websocket():
 websocket_thread = threading.Thread(target=run_websocket)
 websocket_thread.start()
 
+def async_route(f):
+    @wraps(f)
+    def wrapped(*args, **kwargs):
+        return asyncio.run(f(*args, **kwargs))
+    return wrapped
 
 @app.route('/get_ltp', methods=['POST'])
-def get_ltp():
+@async_route
+async def get_ltp():
     data = request.json
     instrument = data.get('instrument')
     exchange = data.get('exchange')
@@ -84,11 +119,21 @@ def get_ltp():
     if not instrument or not exchange:
         return jsonify({"error": "Both instrument and exchange are required in the JSON payload"}), 400
 
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    result = loop.run_until_complete(websocket_server.get_ltp(instrument, exchange))
-
+    result = await websocket_server.get_ltp(instrument, exchange)
     return jsonify({"ltp": result})
+
+
+@app.route('/get_multiple_ltp', methods=['POST'])
+async def get_multiple_ltp():
+    data = request.json
+    instruments = data.get('instruments')
+    exchange = data.get('exchange')
+
+    if not instruments or not exchange:
+        return jsonify({"error": "Both instruments (as a list) and exchange are required in the JSON payload"}), 400
+
+    results = await websocket_server.get_multiple_ltp(instruments, exchange)
+    return jsonify(results)
 
 
 @app.route('/subscribe', methods=['POST'])
