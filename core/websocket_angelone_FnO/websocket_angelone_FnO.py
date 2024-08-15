@@ -1,41 +1,18 @@
 # websocket_angelone_FnO.py
-
 import sqlite3
 import os
 import time
 import json
 import pyotp
-from typing import List, Dict
+from typing import List
 from SmartApi.smartWebSocketV2 import SmartWebSocketV2
 from SmartApi.smartConnect import SmartConnect
 from logzero import logger
 from datetime import datetime, timezone
-from queue import Queue
-from collections import deque
 
-data_queue = Queue()
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'scrip_master.db')
-
-
-
-class RateMeasurer:
-    def __init__(self, window_size=100):
-        self.window_size = window_size
-        self.timestamps = deque(maxlen=window_size)
-
-    def add_timestamp(self):
-        self.timestamps.append(time.time())
-
-    def get_rate(self):
-        if len(self.timestamps) < 2:
-            return 0
-        elapsed_time = self.timestamps[-1] - self.timestamps[0]
-        if elapsed_time == 0:
-            return 0
-        return (len(self.timestamps) - 1) / elapsed_time
-
 
 class WebsocketLoginManager:
     def __init__(self):
@@ -73,7 +50,7 @@ class WebsocketLoginManager:
                     session_data = json.load(file)
                 login_time = datetime.strptime(session_data['timestamp'], "%Y-%m-%d %H:%M:%S%z")
                 current_time = datetime.now(timezone.utc)
-                if (current_time - login_time).total_seconds() < 72000:  # 20 hours
+                if (current_time - login_time).total_seconds() < 18000:  # 20 hours
                     self.auth_token = session_data['jwtToken'].replace("Bearer ", "")
                     self.feed_token = session_data['feedToken']
                     logger.info("Session restored.")
@@ -148,7 +125,8 @@ class AngelWebSocketClient:
         logger.info("WebSocket connection closed.")
 
     def on_error(self, wsapp, error):
-        logger.error(f"WebSocket error: {error}")
+        logger.error(f"WebSocket error: {error}") # call connect again
+
 
     def on_data(self, wsapp, message):
         try:
@@ -189,8 +167,8 @@ class AngelWebSocketClient:
         if missing_instruments:
             try:
                 correlation_id = f"sub_{time.time()}"
-                exchange_type = self._get_exchange_type(exchange)
-                token = self._get_token_list(symbols)
+                exchange_type = _get_exchange_type(exchange)
+                token = _get_token_list(symbols)
 
                 if not token:
                     logger.error(f"Failed to get token for {symbols}")
@@ -198,19 +176,21 @@ class AngelWebSocketClient:
 
                 token_list = [{"exchangeType": exchange_type, "tokens": token}]
                 # logger.debug(f"Subscription token list: {token_list}")
-
                 self.sws.subscribe(correlation_id, mode, token_list)
-
                 logger.info(f"Successfully subscribed to {symbols} on {exchange} with mode {mode}")
                 return True
             except Exception as e:
                 logger.error(f"Error subscribing to {symbols}: {str(e)}")
-                self.connect()
+                self.connect()  # call connect again
                 time.sleep(2)
                 return False
         else:
             logger.info(f"Already subscribed to {symbols}")
             return True
+
+    def connect_again(self):
+        # write a function that will login again wether the session is expired or not
+        pass
 
     def unsubscribe(self, symbol: str, exchange: str, segment: str, mode: int = 1) -> bool:
         if not self.sws:
@@ -219,43 +199,42 @@ class AngelWebSocketClient:
 
         try:
             correlation_id = f"unsub_{time.time()}"
-            exchange_type = self._get_exchange_type(exchange)
-            token = self._get_token_list(symbol)
+            exchange_type = _get_exchange_type(exchange)
+            token = _get_token_list([symbol])
             
             if not token:
                 logger.error(f"Failed to get token for {symbol}")
                 return False
 
             token_list = [{"exchangeType": exchange_type, "tokens": [token]}]
-
             self.sws.unsubscribe(correlation_id, mode, token_list)
-            
             logger.info(f"Successfully unsubscribed from {symbol} on {exchange} ({segment}) with mode {mode}")
             return True
         except Exception as e:
             logger.error(f"Error unsubscribing from {symbol}: {str(e)}")
             return False
-        
-    def _get_exchange_type(self, exchange: str) -> int:
-        exchange_types = {
-            "NSE": 1,
-            "NFO": 2,
-            "BSE": 3,
-            "BFO": 4,
-            "MCX": 5,
-            "NCX": 7,
-            "CDS": 13
-        }
-        return exchange_types.get(exchange.upper(), 1) 
-        
-    def _get_token_list(self, symbols: list) -> List[str]:
-        tokens = get_token_from_symbol_FnO(symbols)
-        if not tokens:
-            logger.error(f"No tokens found for symbol: {symbols}")
-            return []
-        return tokens
 
-def get_token_from_symbol_FnO(symbols: List[str]) -> List[str]:
+
+def _get_exchange_type(exchange: str) -> int:
+    exchange_types = {
+        "NSE": 1,
+        "NFO": 2,
+        "BSE": 3,
+        "BFO": 4,
+        "MCX": 5,
+        "NCX": 7,
+        "CDS": 13
+    }
+    return exchange_types.get(exchange.upper(), 1)
+
+def _get_token_list(symbols: list) -> List[str]:
+    tokens = get_token_from_symbol_fno(symbols)
+    if not tokens:
+        logger.error(f"No tokens found for symbol: {symbols}")
+        return []
+    return tokens
+
+def get_token_from_symbol_fno(symbols: List[str]) -> List[str]:
     try:
         with sqlite3.connect(db_filename) as conn:
             cursor = conn.cursor()
@@ -309,12 +288,11 @@ def transform_market_data(data):
         "last_traded_price": data['last_traded_price'] / 100,
         "subscription_mode_val": data['subscription_mode_val']
     }
-    
     return transformed_data
 
 def get_exchange_from_symbol(instrument):
     if instrument.startswith("SENSEX"):
-        return "NFO"
-    else:
         return "BFO"
+    else:
+        return "NFO"
 

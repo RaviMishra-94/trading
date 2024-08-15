@@ -19,14 +19,9 @@ class StrategyManager:
         thread.start()
         self.strategies[strategy_id]['thread'] = thread
         logger.info(f"Strategy {strategy_id} created and started")
+        cycle_started = strategy.cycle_started_event.wait(timeout=15)
+        return cycle_started
 
-
-    def get_strategy(self, strategy_id):
-        return self.strategies.get(strategy_id, {}).get('strategy')
-
-    def remove_strategy(self, strategy_id):
-        if strategy_id in self.strategies:
-            del self.strategies[strategy_id]
 
     def _run_strategy(self, strategy_id, strategy, data):
         try:
@@ -35,6 +30,14 @@ class StrategyManager:
             logger.error(f"Error in strategy execution: {str(e)}")
         # finally:
         #     self.cleanup_strategy(strategy_id)
+
+    def get_strategy(self, strategy_id):
+        return self.strategies.get(strategy_id, {}).get('strategy')
+
+    def remove_strategy(self, strategy_id):
+        if strategy_id in self.strategies:
+            del self.strategies[strategy_id]
+
 
     def stop_strategy(self, strategy_id):
         strategy = self.get_strategy(strategy_id)

@@ -156,7 +156,7 @@ function initializeInstrumentSearch() {
                 const input = e.target.value;
                 if (input.length >= 3) {
                     try {
-                        const response = await fetch('https://ccxt.alphaquark-case.com/all-instruments', {
+                        const response = await fetch('http://127.0.0.1:5000/all-instruments', {
                             method: 'POST',
                             headers: {
                                 'Content-Type': 'application/json',

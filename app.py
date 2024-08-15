@@ -1,21 +1,22 @@
 # app.py
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory, flash
-from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from core.websocket_angelone_FnO.websocket_angelone_FnO import WebsocketLoginManager, AngelWebSocketClient
-from flask_pymongo import PyMongo
-from bson.objectid import ObjectId
-import os, requests
-from urllib.parse import urlencode
-from datetime import timedelta
-from core.strategy import Strategy
+from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from core.strategy_manager import StrategyManager
+from flask_socketio import SocketIO
+from bson.objectid import ObjectId
+from urllib.parse import urlencode
+from flask_pymongo import PyMongo
+from datetime import timedelta
 from threading import Thread
-import threading, time
-from flask_socketio import SocketIO, emit
+from typing import Set
+import requests
+import sqlite3
+import time
 import uuid
-from core.ws_manager import websocket_manager
-import json
-from datetime import datetime
+import os
+
+db_filename = os.path.join(os.path.dirname(__file__), 'core', 'websocket_angelone_FnO', 'scrip_master.db')
 
 app = Flask(__name__)
 socketio = SocketIO(app, cors_allowed_origins="*")
@@ -93,14 +94,12 @@ def logout():
 def login_google():
     google_provider_cfg = requests.get(GOOGLE_DISCOVERY_URL).json()
     authorization_endpoint = google_provider_cfg["authorization_endpoint"]
-
     request_uri = authorization_endpoint + "?" + urlencode({
         "client_id": GOOGLE_CLIENT_ID,
         "response_type": "code",
         "scope": "openid email profile",
         "redirect_uri": url_for("authorize_google", _external=True),
     })
-
     return redirect(request_uri)
 
 
@@ -125,7 +124,6 @@ def authorize_google():
         )
 
         tokens = token_response.json()
-
         userinfo_endpoint = google_provider_cfg["userinfo_endpoint"]
         user_info = requests.get(userinfo_endpoint,
                                  headers={'Authorization': f'Bearer {tokens["access_token"]}'}).json()
@@ -148,7 +146,6 @@ def authorize_google():
         user = User(user_doc)
         login_user(user)
         session.permanent = True
-
         return redirect(url_for("index"))
     except Exception as e:
         print(f"Error during Google authorization: {str(e)}")
@@ -199,12 +196,38 @@ def prepare_token_request(url, code=None, **kwargs):
     return url, headers, body
 
 
+@app.route('/all-instruments', methods=['POST']) # give all symbols mathced to word that is passed, minimum 3 characters, used for options
+def get_symbol_name():
+    try:
+        data = request.json
+        symbols = data.get('symbols')
+        if not symbols:
+            return jsonify({'match': "No symbols provided", 'status': 1})
+        results = set()
+        for symbol in symbols:
+            result = get_matching_names(symbol.upper())
+            results.update(result)
+        return jsonify({'match': list(results), 'status': 0})
+    except Exception as error:
+        return jsonify({"error@route": str(error), "status": 1}), 500
+
+
+def get_matching_names(symbol: str) -> Set[str]:
+    conn = sqlite3.connect(db_filename)
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT DISTINCT Symbol FROM angelOne_scrip_data WHERE Symbol LIKE ? OR Name LIKE ?", (f'{symbol}%', f'% {symbol}%'))
+        results = set(row[0] for row in cursor.fetchall())
+        return results
+    finally:
+        conn.close()
+
+
 ########## above is the code for login and authentication ##########
 ########## below is the code for strategy execution and emiting data to frontend ##########
 
 login_manager = WebsocketLoginManager()
 websocket_client = AngelWebSocketClient(login_manager)
-
 strategy_manager = StrategyManager(websocket_client)
 
 
@@ -219,9 +242,13 @@ def start_strategy():
             return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
 
     strategy_id = str(uuid.uuid4())
-    strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
+    cycle_started = strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'),
+                                                               data)
 
-    return jsonify({'status': 'Strategy created and started successfully', 'strategy_id': strategy_id})
+    if cycle_started:
+        return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
+    else:
+        return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
 
 
 @app.route('/jainam/stop-strategy', methods=['POST'])
@@ -238,11 +265,8 @@ def stop_strategy():
 def emit_strategy_status():
     while True:
         try:
-            # print(f"Number of strategies: {len(strategy_manager.strategies)}")
-            # print(strategy_manager.strategies)
             for strategy_id, strategy in strategy_manager.strategies.items():
                 status = strategy['strategy'].get_status()
-                # status = strategy.get_status()
                 socketio.emit('strategy_update', {
                     'strategy_id': strategy_id,
                     'status': status
@@ -256,7 +280,6 @@ def emit_strategy_status():
 def handle_connect():
     print("Client connected")
 
-
 @socketio.on('disconnect')
 def handle_disconnect():
     print("Client disconnected")
@@ -265,20 +288,20 @@ def start_websocket_client():
     websocket_client.connect()
 
 
-
 if __name__ == '__main__':
-    flask_thread = threading.Thread(target=app.run, kwargs={'port': 5000})
+    flask_thread = Thread(target=app.run, kwargs={'port': 5000})
     flask_thread.start()
 
     socketio.start_background_task(emit_strategy_status)
 
-    websocket_thread = threading.Thread(target=start_websocket_client)
+    websocket_thread = Thread(target=start_websocket_client)
     websocket_thread.start()
 
     try:
         while True:
             pass
     except KeyboardInterrupt:
-        websocket_manager.stop()
         print("Shutting down...")
+        websocket_thread.join()
+        flask_thread.join()
 
