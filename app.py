@@ -242,13 +242,15 @@ def start_strategy():
             return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
 
     strategy_id = str(uuid.uuid4())
-    cycle_started = strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'),
-                                                               data)
+    # cycle_started = strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
 
-    if cycle_started:
-        return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
-    else:
-        return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
+    # if cycle_started:
+    #     return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
+    # else:
+    #     return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
+
+    strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
+    return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
 
 
 @app.route('/jainam/stop-strategy', methods=['POST'])

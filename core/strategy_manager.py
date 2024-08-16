@@ -19,8 +19,8 @@ class StrategyManager:
         thread.start()
         self.strategies[strategy_id]['thread'] = thread
         logger.info(f"Strategy {strategy_id} created and started")
-        cycle_started = strategy.cycle_started_event.wait(timeout=15)
-        return cycle_started
+        # cycle_started = strategy.cycle_started_event.wait(timeout=15)
+        # return cycle_started
 
 
     def _run_strategy(self, strategy_id, strategy, data):

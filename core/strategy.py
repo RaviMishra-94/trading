@@ -29,7 +29,7 @@ class Strategy():
         self.times_stamp = None
         self.leg1_status = 'closed'
         self.leg2_status = 'closed'
-        self.cycle_started_event = Event()
+        # self.cycle_started_event = Event()
         self.order_data = {}
         self.order_type = {}
         self.leg1_data = {}
@@ -423,7 +423,7 @@ class Strategy():
                 self.cleanup()
                 return
             # Only proceed with cycles if both legs are open
-            self.cycle_started_event.set()
+            # self.cycle_started_event.set()
             if self.order_data['adjustmentCycle'] == 'Cycle 1':
                 self.cycle(1)
             elif self.order_data['adjustmentCycle'] == 'Cycle 2':
@@ -434,13 +434,13 @@ class Strategy():
         except Exception as e:
             print(f"Error in execution of order: {e}")
             self.cleanup()
-            self.cycle_started_event.clear()
+            # self.cycle_started_event.clear()
 
-    def is_cycle_started(self):
-        return self.cycle_started_event.is_set()
+    # def is_cycle_started(self):
+    #     return self.cycle_started_event.is_set()
 
     def cleanup(self):
-        self.cycle_started_event.is_set()
+        # self.cycle_started_event.is_set()
         self.close_all_positions()
         self.stop_price_fetching()
         self.stop_continuous_subscription()
