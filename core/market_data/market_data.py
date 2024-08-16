@@ -1,15 +1,13 @@
-import os
-import json
-import pyotp
-from datetime import datetime, timezone
 from core.angelone.angelone import AngelOne
-from core.body import Order
+from datetime import datetime, timezone
 from logzero import logger
-# from common.log_config import market_data_angelone_logger as logger
+import pyotp
+import json
+import os
 
 class GetMarketData:
     def __init__(self):
-        self.market_data_dir = "market_data/utils"
+        self.market_data_dir = "core/market_data/utils"
         self.login_data_file = "login_data.json"
         self.credentials_file = "login_credentials.json"
         self.credentials = self.load_credentials()
@@ -62,36 +60,6 @@ class GetMarketData:
             if time_diff.total_seconds() >= 72000:  # 20 hours in seconds
                 return True
         return False
-
-    def live_data(self, orders): # -EQ has to be concatenated to the trading symbol
-        """Fetch live market data for given orders."""
-        try:
-            if self.is_login_required():
-                login_result = self.login()
-                if 'error@market_login' in login_result:
-                    return login_result       
-            file_path = self.get_login_data_path()
-            with open(file_path, "r") as file:
-                login_data = json.load(file)
-            jwt_token = login_data.get("data", {}).get("jwtToken")
-            if jwt_token:
-                angel = AngelOne(api_key=self.apiKey, access_token=jwt_token)  
-                order_objects = []
-                for order_data in orders:
-                    order = Order(
-                        segment= 'EQUITY' if order_data['segment'] == 'CASH' else order_data['segment'],
-                        tradingSymbol=order_data['tradingSymbol'],
-                        exchange=order_data['exchange']
-                    )
-                    order_objects.append(order)
-                result = angel.getMarketData(order_objects)
-                return result
-            else:
-                logger.error("Jwt not found")
-                return {"error": "Jwt not found"}, 404
-        except Exception as error:
-            logger.error(f"Error fetching live data: {error}")
-            return {"error@live_data": str(error)}, 500
         
     def live_data_full_symbol(self, symbols): 
         """Fetch live market data for given orders."""
@@ -109,7 +77,7 @@ class GetMarketData:
                 results = []
                 for symbol in symbols:         
                     result = angel.getMarketDataNew(symbol)
-                results.append(result)
+                    results.append(result)
                 return results
             else:
                 logger.error("Jwt not found")
@@ -118,6 +86,36 @@ class GetMarketData:
             logger.error(f"Error fetching live data: {error}")
             return {"error@live_data": str(error)}, 500
 
+    # def live_data_full_symbol_dict(self, symbols):
+    #     """Fetch live market data for given orders."""
+    #     try:
+    #         if self.is_login_required():
+    #             login_result = self.login()
+    #             if 'error@market_login' in login_result:
+    #                 return login_result
+    #         file_path = self.get_login_data_path()
+    #         with open(file_path, "r") as file:
+    #             login_data = json.load(file)
+    #         jwt_token = login_data.get("data", {}).get("jwtToken")
+    #
+    #         if jwt_token:
+    #             angel = AngelOne(api_key=self.apiKey, access_token=jwt_token)
+    #             results_dict = {}
+    #             for i in range(0, len(symbols), 50):
+    #                 batch_symbols = symbols[i:i + 50]
+    #                 batch_results_dict = {}
+    #                 for symbol in batch_symbols:
+    #                     result = angel.getMarketDataNew(symbol)
+    #                     batch_results_dict[symbol] = result
+    #                 results_dict.update(batch_results_dict)
+    #             return results_dict
+    #         else:
+    #             print("Jwt not found")
+    #             return {"error": "Jwt not found"}
+    #     except Exception as error:
+    #         print(f"Error fetching live data: {error}")
+    #         return {"error": str(error)}
+
     def live_data_full_symbol_dict(self, symbols):
         """Fetch live market data for given orders."""
         try:
@@ -125,25 +123,26 @@ class GetMarketData:
                 login_result = self.login()
                 if 'error@market_login' in login_result:
                     return login_result
+
             file_path = self.get_login_data_path()
             with open(file_path, "r") as file:
                 login_data = json.load(file)
             jwt_token = login_data.get("data", {}).get("jwtToken")
 
-            if jwt_token:
-                angel = AngelOne(api_key=self.apiKey, access_token=jwt_token)
-                results_dict = {}
-                for i in range(0, len(symbols), 50):
-                    batch_symbols = symbols[i:i + 50]
-                    batch_results_dict = {}
-                    for symbol in batch_symbols:
-                        result = angel.getMarketDataNew(symbol)
-                        batch_results_dict[symbol] = result
-                    results_dict.update(batch_results_dict)
-                return results_dict
-            else:
+            if not jwt_token:
                 print("Jwt not found")
                 return {"error": "Jwt not found"}
+
+            angel = AngelOne(api_key=self.apiKey, access_token=jwt_token)
+            results_dict = {}
+
+            for i in range(0, len(symbols), 50):
+                batch_symbols = symbols[i:i + 50]
+                batch_results = angel.getMarketDataNew(batch_symbols)
+                results_dict.update(batch_results)
+
+            return results_dict
+
         except Exception as error:
             print(f"Error fetching live data: {error}")
             return {"error": str(error)}

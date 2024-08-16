@@ -2,6 +2,7 @@
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory, flash
 from core.websocket_angelone_FnO.websocket_angelone_FnO import WebsocketLoginManager, AngelWebSocketClient
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
+from core.master_scripmaster import update_database
 from core.strategy_manager import StrategyManager
 from flask_socketio import SocketIO
 from bson.objectid import ObjectId
@@ -16,7 +17,12 @@ import time
 import uuid
 import os
 
-db_filename = os.path.join(os.path.dirname(__file__), 'core', 'websocket_angelone_FnO', 'scrip_master.db')
+
+print("strarting updating jainam and angelone token db")
+update_database()
+print("finished updating jainam and angelone token db")
+
+db_filename = os.path.join(os.path.dirname(__file__), 'core', 'scrip_master.db')
 
 app = Flask(__name__)
 socketio = SocketIO(app, cors_allowed_origins="*")
@@ -242,15 +248,15 @@ def start_strategy():
             return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
 
     strategy_id = str(uuid.uuid4())
-    # cycle_started = strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
 
-    # if cycle_started:
-    #     return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
-    # else:
-    #     return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
+    cycle_started = strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
+    if cycle_started:
+        return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
+    else:
+        return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
 
-    strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
-    return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
+    # strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
+    # return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
 
 
 @app.route('/jainam/stop-strategy', methods=['POST'])

@@ -13,7 +13,7 @@ from core.market_data.market_data import GetMarketData
 
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
-db_filename = os.path.join(script_dir, 'scrip_master.db')
+db_filename = os.path.join(script_dir, '..', 'scrip_master.db')
 
 class WebsocketLoginManager:
     def __init__(self):

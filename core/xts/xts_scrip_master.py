@@ -1,26 +1,24 @@
-import json, re, sqlite3, os  
+import json
+import re
+import sqlite3
 import pandas as pd
+import os
 
+import requests
+from logzero import logger
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
-db_filename = os.path.join(script_dir, '../scrip_master.db')
+_db_filename = os.path.join(script_dir, '../scrip_master.db')
 csv_filename_cm = os.path.join(script_dir, 'xts_scrip_cm.csv')  #equity scrips
 csv_filename_fo = os.path.join(script_dir, 'xts_scrip_fo.csv')  #futures and options scrips
 
+_base_url = "http://ctrade.jainam.in:3001"
+_url = "/apimarketdata/instruments/master"
 
-def read_csv(file_path):
-    with open(file_path, 'r') as file:
-        line = file.readline().strip()
-        if line:
-            objects = json.loads(line)
-        else:
-            objects = []
-    return objects
-
-
-def create_table_cm(cursor):
-    sql_statement = """
-    CREATE TABLE IF NOT EXISTS xts_scrip_data_cm(
+# CM SQL QUERIES
+TABLE_NAME_CM = "xts_scrip_data_cm"
+CREATE_TABLE_QUERY_CM = """
+    CREATE TABLE IF NOT EXISTS {tableName}(
         ExchangeSegment TEXT,
         ExchangeInstrumentID TEXT,
         InstrumentType TEXT,
@@ -44,13 +42,22 @@ def create_table_cm(cursor):
         c21 TEXT,
         c22 TEXT
     );
-    """
-    cursor.execute(sql_statement)
+    """.format(tableName=TABLE_NAME_CM)
 
+INSERT_DATA_QUERY_CM = '''
+    INSERT INTO {tableName} (
+        ExchangeSegment, ExchangeInstrumentID, InstrumentType, Name, Description, Series,
+        NameWithSeries, InstrumentID, PriceBandHigh, PriceBandLow, FreezeQty, TickSize, LotSize,
+        c14, symbol, isin, c17, c18, FullName, c20, c21, c22
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    '''.format(tableName=TABLE_NAME_CM)
 
-def create_table_fo(cursor):
-    sql_statement = """
-        CREATE TABLE IF NOT EXISTS xts_scrip_data_fo(
+CLEAR_TABLE_QUERY_CM = 'DELETE FROM {tableName};'.format(tableName=TABLE_NAME_CM)
+
+# FO SQL QUERIES
+TABLE_NAME_FO = "xts_scrip_data_fo"
+CREATE_TABLE_QUERY_FO = """
+        CREATE TABLE IF NOT EXISTS {tableName}(
             ExchangeSegment TEXT,
             ExchangeInstrumentID TEXT,
             InstrumentType TEXT,
@@ -75,8 +82,100 @@ def create_table_fo(cursor):
             C22 TEXT,
             ConciseName TEXT
         );
-        """
-    cursor.execute(sql_statement)
+        """.format(tableName=TABLE_NAME_FO)
+
+INSERT_DATA_QUERY_FO = '''
+    INSERT INTO {tableName} (
+        ExchangeSegment, ExchangeInstrumentID, InstrumentType, Name, Description, Series,
+        NameWithSeries, InstrumentID, PriceBandHigh, PriceBandLow, FreezeQty, TickSize, LotSize,
+        UnderlyingInstrumentId, C15, UnderlyingIndexName, ContractExpiration, StrikePrice,
+        OptionType, FullName, C21, C22, ConciseName
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    '''.format(tableName=TABLE_NAME_FO)
+
+CLEAR_TABLE_QUERY_FO = 'DELETE FROM {tableName};'.format(tableName=TABLE_NAME_FO)
+
+
+def _getMasterScrip(filename, exchangeSegmentList):
+    params = {
+        "exchangeSegmentList": exchangeSegmentList
+    }
+    headers = {
+        'Content-Type': "application/json",
+        'Authorization': os.getenv("JAINAM_ACCESS_TOKEN")
+    }
+    url = _base_url + _url
+    response = requests.request("POST", url, data=json.dumps(params), headers=headers)
+    response = json.loads(response.content.decode("utf-8"))
+
+    if response is not None:
+        # Open a file in write mode
+        with open(os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                filename), "w") as file:
+            # Write the response content to the file
+            try:
+                file.write(response.get("result"))
+                print("Master Scrip file created for exchange segments: ", exchangeSegmentList)
+            except Exception as e:
+                logger.error(f"Failed to write to file: {filename} due to: {e}")
+    else:
+        logger.error("Failed to retrieve master scrip data for exchange segments: ", exchangeSegmentList)
+
+
+def getMasterCM():
+    """
+    Download the master instrument list for NSE and BSE Cash instruments. (NSECM,BSECM)
+    """
+    try:
+        _getMasterScrip(csv_filename_cm, ['NSECM', 'BSECM'])
+    except Exception as e:
+        logger.error("Failed to retrieve master scrip data for exchange segments: NSECM, BSECM due to {e}"
+                     .format(e=e))
+
+    return
+
+
+def getMasterFO():
+    """
+    Download the master instrument list for NSE and BSE Futures and Options instruments. (NSEFO,BSEFO)
+    """
+    try:
+        _getMasterScrip(csv_filename_fo, ['NSEFO', 'BSEFO'])
+    except Exception as e:
+        logger.error("Failed to retrieve master scrip data for exchange segments: NSEFO, BSEFO due to {e}"
+                     .format(e=e))
+
+    return
+
+
+def getMaster():
+    """
+    Download the master instrument list for cash and future and options. (NSECM, NSEFO, BSECM, BSEFO)
+    """
+    getMasterFO()
+    getMasterCM()
+    return
+
+
+def _create_table(cursor, query):
+    cursor.execute(query)
+
+
+def _insert_data(cursor, query, data):
+    cursor.executemany(query, data)
+
+
+def _clear_table(cursor, query):
+    cursor.execute(query)
+
+
+def create_table_cm(cursor):
+    _create_table(cursor, CREATE_TABLE_QUERY_CM)
+
+
+def create_table_fo(cursor):
+    _create_table(cursor, CREATE_TABLE_QUERY_FO)
 
 
 def insert_data_cm(cursor, data):
@@ -89,14 +188,7 @@ def insert_data_cm(cursor, data):
         ExchangeSegment, ExchangeInstrumentID, InstrumentType, Name, Description, Series,
         NameWithSeries, InstrumentID, PriceBandHigh, PriceBandLow, FreezeQty, TickSize, LotSize.
     """
-    insert_query = '''
-    INSERT INTO xts_scrip_data_cm (
-        ExchangeSegment, ExchangeInstrumentID, InstrumentType, Name, Description, Series,
-        NameWithSeries, InstrumentID, PriceBandHigh, PriceBandLow, FreezeQty, TickSize, LotSize,
-        c14, symbol, isin, c17, c18, FullName, c20, c21, c22
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    '''
-    cursor.executemany(insert_query, data)
+    _insert_data(cursor, INSERT_DATA_QUERY_CM, data)
 
 
 def insert_data_fo(cursor, data):
@@ -111,77 +203,91 @@ def insert_data_fo(cursor, data):
         UnderlyingInstrumentId, C15, UnderlyingIndexName, ContractExpiration, StrikePrice,
         OptionType, FullName, C21, C22, ConciseName.
     """
-    insert_query = '''
-    INSERT INTO xts_scrip_data_fo (
-        ExchangeSegment, ExchangeInstrumentID, InstrumentType, Name, Description, Series,
-        NameWithSeries, InstrumentID, PriceBandHigh, PriceBandLow, FreezeQty, TickSize, LotSize,
-        UnderlyingInstrumentId, C15, UnderlyingIndexName, ContractExpiration, StrikePrice,
-        OptionType, FullName, C21, C22, ConciseName
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    '''
-    cursor.executemany(insert_query, data)
+    _insert_data(cursor, INSERT_DATA_QUERY_FO, data)
 
 
 def clear_table_cm(cursor):
-    cursor.execute('''DELETE FROM xts_scrip_data_cm''')
+    _clear_table(cursor, CLEAR_TABLE_QUERY_CM)
 
 
 def clear_table_fo(cursor):
-    cursor.execute('''DELETE FROM xts_scrip_data_fo''')
+    _clear_table(cursor, CLEAR_TABLE_QUERY_FO)
+
+
+def _store_csv_to_sqlite(filenames: list, db_filename: str, clear_table_query: str, create_table_query: str,
+                         insert_data_query: str):
+    # Connect to SQLite database
+    conn = sqlite3.connect(db_filename)
+    cursor = conn.cursor()
+
+    try:
+        _clear_table(cursor, clear_table_query)
+    except Exception as e:
+        logger.error("Error in clearing xts table due to: {e}".format(e=e))
+    # Create table if not exists
+    _create_table(cursor, create_table_query)
+
+    for filename in filenames:
+        # Read CSV file into a DataFrame
+        df = pd.read_csv(filename, sep='|', dtype=str, lineterminator='\n', on_bad_lines='warn')
+
+        # Convert DataFrame to list of tuples
+        data = df.to_records(index=False)
+        data = list(data)
+
+        # Insert data into the SQLite database
+        _insert_data(cursor, insert_data_query, data)
+        print(f"Inserted data from {filename} into SQLite database.")
+
+    # Commit changes and close connection
+    conn.commit()
+    conn.close()
 
 
 def store_csv_to_sqlite_cm():
-    # Read CSV file into a DataFrame
-    df = pd.read_csv(csv_filename_cm, sep='|', dtype=str)
-
-    # Connect to SQLite database
-    conn = sqlite3.connect(db_filename)
-    cursor = conn.cursor()
-
-    try:
-        clear_table_cm(cursor)
-    except:
-        pass
-    # Create table if not exists
-    create_table_cm(cursor)
-
-    # Convert DataFrame to list of tuples
-    data = df.to_records(index=False)
-    data = list(data)
-
-    # Insert data into the SQLite database
-    insert_data_cm(cursor, data)
-
-    # Commit changes and close connection
-    conn.commit()
-    conn.close()
+    _store_csv_to_sqlite([csv_filename_cm], _db_filename, CLEAR_TABLE_QUERY_CM, CREATE_TABLE_QUERY_CM,
+                         INSERT_DATA_QUERY_CM)
 
 
 def store_csv_to_sqlite_fo():
-    # Read CSV file into a DataFrame
-    df = pd.read_csv(csv_filename_fo, sep='|', dtype=str)
-
     # Connect to SQLite database
-    conn = sqlite3.connect(db_filename)
+    conn = sqlite3.connect(_db_filename)
     cursor = conn.cursor()
 
     try:
-        clear_table_fo(cursor)
-    except:
-        pass
+        _clear_table(cursor, CLEAR_TABLE_QUERY_FO)
+    except Exception as e:
+        logger.error("Error in clearing xts table due to: {e}".format(e=e))
     # Create table if not exists
-    create_table_fo(cursor)
+    _create_table(cursor, CREATE_TABLE_QUERY_FO)
+
+    filename = csv_filename_fo
+    # Read CSV file into a DataFrame
+
+    df = pd.read_csv(filename, sep='|', names=range(23), dtype=str, lineterminator='\n', on_bad_lines='warn').dropna()
 
     # Convert DataFrame to list of tuples
     data = df.to_records(index=False)
     data = list(data)
 
     # Insert data into the SQLite database
-    insert_data_fo(cursor, data)
+    _insert_data(cursor, INSERT_DATA_QUERY_FO, data)
+    print(f"Inserted data from {filename} into SQLite database.")
 
     # Commit changes and close connection
     conn.commit()
     conn.close()
+
+
+def download_store_delete_csv():
+    """
+    Download the CSV files from the URL, store the data in SQLite database and delete the CSV files.
+    """
+    getMaster()
+    store_csv_to_sqlite_cm()
+    store_csv_to_sqlite_fo()
+    os.remove(csv_filename_cm)
+    os.remove(csv_filename_fo)
 
 
 def get_scrip_id_from_isin(isin: str, exchange: str) -> str | None:
@@ -189,7 +295,7 @@ def get_scrip_id_from_isin(isin: str, exchange: str) -> str | None:
     :param isin: ISIN of the scrip.
     :param exchange: Exchange of the scrip - "NSE" or "BSE"
     """
-    conn = sqlite3.connect(db_filename)
+    conn = sqlite3.connect(_db_filename)
     cursor = conn.cursor()
     exchangeCode = 'NSECM'
     if re.match(r'^(NSE|NSECM)$', exchange, re.IGNORECASE):
@@ -206,16 +312,9 @@ def get_scrip_id_from_isin(isin: str, exchange: str) -> str | None:
                      AND Name NOT LIKE '%#'""",
             [exchangeCode, isin]
         )
-    except:
-        store_csv_to_sqlite_cm()
-        cursor.execute(
-            """SELECT ExchangeInstrumentID
-                     FROM xts_scrip_data_cm
-                     WHERE ExchangeSegment = ? AND isin = ?
-                     AND (Series = "EQ" OR Series IN ("A", "B", "X", "T"))
-                     AND Name NOT LIKE '%#'""",
-            [exchangeCode, isin]
-        )
+    except Exception as e:
+        logger.log("Error in fetching scrip id from ISIN due to: {e}".format(e=e))
+
     row = cursor.fetchone()
     conn.close()
     if row:
@@ -229,7 +328,7 @@ def get_scrip_id_from_symbol(symbol: str, exchange: str) -> str | None:
     :param symbol: Symbol of the scrip.
     :param exchange: Exchange of the scrip - "NSE" or "BSE"
     """
-    conn = sqlite3.connect(db_filename)
+    conn = sqlite3.connect(_db_filename)
     cursor = conn.cursor()
     exchangeCode = 'NSECM'
     if re.match(r'^(NSE|NSECM)$', exchange, re.IGNORECASE):
@@ -246,16 +345,9 @@ def get_scrip_id_from_symbol(symbol: str, exchange: str) -> str | None:
                      AND Name NOT LIKE '%#'""",
             [exchangeCode, symbol]
         )
-    except:
-        store_csv_to_sqlite_cm()
-        cursor.execute(
-            """SELECT ExchangeInstrumentID
-                     FROM xts_scrip_data_cm
-                     WHERE ExchangeSegment = ? AND symbol = ?
-                     AND (Series = "EQ" OR Series IN ("A", "B", "X", "T"))
-                     AND Name NOT LIKE '%#'""",
-            [exchangeCode, symbol]
-        )
+    except Exception as e:
+        logger.log("Error in fetching scrip id from symbol due to: {e}".format(e=e))
+
     row = cursor.fetchone()
     conn.close()
     if row:
@@ -269,7 +361,7 @@ def get_scrip_id_from_concisename(concisename: str, exchange: str) -> str | None
     :param concisename: Concise name of the scrip.
     :param exchange: Exchange of the scrip - "NSE" or "BSE"
     """
-    conn = sqlite3.connect(db_filename)
+    conn = sqlite3.connect(_db_filename)
     cursor = conn.cursor()
     exchangeCode = 'NSEFO'
     if re.match(r'^(NSE|NSEFO)$', exchange, re.IGNORECASE):
@@ -285,28 +377,23 @@ def get_scrip_id_from_concisename(concisename: str, exchange: str) -> str | None
                   """,
             [exchangeCode, concisename]
         )
-    except:
-        store_csv_to_sqlite_cm()
-        cursor.execute(
-            """SELECT ExchangeInstrumentID
-                     FROM xts_scrip_data_fo
-                     WHERE ExchangeSegment = ? AND ConciseName = ?
-                  """,
-            [exchangeCode, concisename]
-        )
+    except Exception as e:
+        logger.log("Error in fetching scrip id from concise name due to: {e}".format(e=e))
+
     row = cursor.fetchone()
     conn.close()
     if row:
         return row[0]
     else:
         return None
+
 
 def get_scrip_id_from_fullname(fullname: str, exchange: str) -> str | None:
     """
     :param fullname: Full name of the scrip.
     :param exchange: Exchange of the scrip - "NSE" or "BSE"
     """
-    conn = sqlite3.connect(db_filename)
+    conn = sqlite3.connect(_db_filename)
     cursor = conn.cursor()
     exchangeCode = 'NSEFO'
     if re.match(r'^(NSE|NSEFO)$', exchange, re.IGNORECASE):
@@ -322,36 +409,34 @@ def get_scrip_id_from_fullname(fullname: str, exchange: str) -> str | None:
                   """,
             [exchangeCode, fullname]
         )
-    except:
-        store_csv_to_sqlite_cm()
-        cursor.execute(
-            """SELECT ExchangeInstrumentID
-                     FROM xts_scrip_data_fo
-                     WHERE ExchangeSegment = ? AND FullName = ?
-                  """,
-            [exchangeCode, fullname]
-        )
+    except Exception as e:
+        logger.log("Error in fetching scrip id from full name due to: {e}".format(e=e))
+
     row = cursor.fetchone()
     conn.close()
     if row:
         return row[0]
     else:
         return None
+
 
 def get_symbol_from_id(id: str) -> str | None:
     """
     :param nse_id: NSE ID of the scrip.
     """
-    conn = sqlite3.connect(db_filename)
+    conn = sqlite3.connect(_db_filename)
     cursor = conn.cursor()
 
-    cursor.execute(
-        """SELECT Name
-                 FROM xts_scrip_data_cm
-                 WHERE ExchangeInstrumentID = ?
-              """,
-        [id]
-    )
+    try:
+        cursor.execute(
+            """SELECT Name
+                     FROM xts_scrip_data_cm
+                     WHERE ExchangeInstrumentID = ?
+                  """,
+            [id]
+        )
+    except Exception as e:
+        logger.log("Error in fetching symbol from ID due to: {e}".format(e=e))
 
     row = cursor.fetchone()
     conn.close()
@@ -360,20 +445,24 @@ def get_symbol_from_id(id: str) -> str | None:
     else:
         return None
 
+
 def get_fullname_from_id(id: str) -> str | None:
     """
     :param nse_id: NSE ID of the scrip.
     """
-    conn = sqlite3.connect(db_filename)
+    conn = sqlite3.connect(_db_filename)
     cursor = conn.cursor()
 
-    cursor.execute(
-        """SELECT FullName
-                 FROM xts_scrip_data_fo
-                 WHERE ExchangeInstrumentID = ?
-              """,
-        [id]
-    )
+    try:
+        cursor.execute(
+            """SELECT FullName
+                     FROM xts_scrip_data_fo
+                     WHERE ExchangeInstrumentID = ?
+                  """,
+            [id]
+        )
+    except Exception as e:
+        logger.log("Error in fetching full name from ID due to: {e}".format(e=e))
 
     row = cursor.fetchone()
     conn.close()
@@ -391,7 +480,11 @@ if __name__ == '__main__':
     print(get_scrip_id_from_symbol('SBIN', 'NSE'))
     print(get_scrip_id_from_symbol('SBIN', 'BSE'))
     print(get_scrip_id_from_symbol('DIL', 'BSE'))  #should return None
-    print(get_scrip_id_from_concisename('NIFTY2471124500CE', 'NSE'))
-    print(get_scrip_id_from_fullname('NIFTY 25JUL2024 CE 19100', 'NSE'))
-    print(get_symbol_from_id("16355"))
-    print(get_fullname_from_id("89458"))
+    print(get_scrip_id_from_concisename('NIFTY2481424500CE', 'NSE'))
+    print(get_scrip_id_from_fullname('NIFTY 14AUG2024 PE 27400', 'NSE'))
+    # print(get_symbol_from_id("16355"))
+    # print(get_fullname_from_id("89458"))
+    # getMaster()
+    # store_csv_to_sqlite_cm()
+    # store_csv_to_sqlite_fo()
+    # download_store_delete_csv()

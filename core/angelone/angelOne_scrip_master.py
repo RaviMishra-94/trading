@@ -168,7 +168,7 @@ def get_token_and_exchange_from_symbol(symbol):
 if __name__ == "__main__":
     # download_csv_from_url()
     # store_csv_to_sqlite()
-    # download_store_delete_csv()
-    print(get_token_id_from_symbol("TAPARIA", "BSE"))
-    print(get_token_id_from_symbol("SBIN-EQ", "NSE"))
-    print(get_token_id_from_symbol("NIFTY31OCT2424700CE", "NFO"))
+    download_store_delete_csv()
+    # print(get_token_id_from_symbol("TAPARIA", "BSE"))
+    # print(get_token_id_from_symbol("SBIN-EQ", "NSE"))
+    # print(get_token_id_from_symbol("NIFTY31OCT2424700CE", "NFO"))
