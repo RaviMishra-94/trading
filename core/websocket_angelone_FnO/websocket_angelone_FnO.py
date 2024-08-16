@@ -9,6 +9,7 @@ from SmartApi.smartWebSocketV2 import SmartWebSocketV2
 from SmartApi.smartConnect import SmartConnect
 from logzero import logger
 from datetime import datetime, timezone
+from core.market_data.market_data import GetMarketData
 
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -87,6 +88,7 @@ class AngelWebSocketClient:
         self.latest_prices = {}
         self.subscribed_instruments = set()
         self.setup_websocket()
+        self.market_data_fetcher = GetMarketData()
       
     def setup_websocket(self):
         self.sws = SmartWebSocketV2(self.auth_token, self.api_key, self.client_code, self.feed_token)
@@ -143,6 +145,16 @@ class AngelWebSocketClient:
 
     def get_ltp_ws(self, symbol):
         return self.latest_prices.get(symbol, 0)
+
+    def market_data_fetcher(self, symbols):
+        dict_prices = self.market_data_fetcher.live_data_full_symbol_dict(symbols)
+        try:
+            if dict_prices.get("error"):
+                time.sleep(2)
+                # self.websocket_relogin()
+        except:
+            pass
+        return dict_prices
 
     def connect(self):
         if not self.sws:

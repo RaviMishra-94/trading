@@ -1,0 +1,34 @@
+{
+    "status": true,
+    "message": "SUCCESS",
+    "errorcode": "",
+    "data": {
+        "clientcode": "R58905663",
+        "name": "RINTU GHOSH",
+        "email": "",
+        "mobileno": "",
+        "exchanges": [
+            "nse_fo",
+            "nse_cm",
+            "cde_fo",
+            "ncx_fo",
+            "bse_fo",
+            "bse_cm",
+            "mcx_fo"
+        ],
+        "products": [
+            "MARGIN",
+            "MIS",
+            "NRML",
+            "CNC",
+            "CO",
+            "BO"
+        ],
+        "lastlogintime": "",
+        "broker": "",
+        "jwtToken": "Bearer eyJhbGciOiJIUzUxMiJ9.eyJ1c2VybmFtZSI6IlI1ODkwNTY2MyIsInJvbGVzIjowLCJ1c2VydHlwZSI6IlVTRVIiLCJ0b2tlbiI6ImV5SmhiR2NpT2lKU1V6STFOaUlzSW5SNWNDSTZJa3BYVkNKOS5leUoxYzJWeVgzUjVjR1VpT2lKamJHbGxiblFpTENKMGIydGxibDkwZVhCbElqb2lkSEpoWkdWZllXTmpaWE56WDNSdmEyVnVJaXdpWjIxZmFXUWlPakVzSW5OdmRYSmpaU0k2SWpNaUxDSmtaWFpwWTJWZmFXUWlPaUkzT0RGaU1ESmhOQzB4TXpabExUTTROREV0WVRZNVppMWhOREZrT0RobVltWXlNMkVpTENKcmFXUWlPaUowY21Ga1pWOXJaWGxmZGpFaUxDSnZiVzVsYldGdVlXZGxjbWxrSWpveExDSndjbTlrZFdOMGN5STZleUprWlcxaGRDSTZleUp6ZEdGMGRYTWlPaUpoWTNScGRtVWlmWDBzSW1semN5STZJblJ5WVdSbFgyeHZaMmx1WDNObGNuWnBZMlVpTENKemRXSWlPaUpTTlRnNU1EVTJOak1pTENKbGVIQWlPakUzTWpJMU9ERTBNVGNzSW01aVppSTZNVGN5TWpRNE16VTBOQ3dpYVdGMElqb3hOekl5TkRnek5UUTBMQ0pxZEdraU9pSmpNelJpWWpNMll5MDNPREZrTFRRMU9ETXRZbVk0TlMwNFkyUXpPRFEzT0RoaFlqQWlmUS5ES0M1SUFlbjUwREJacHYxVGtOUzBDcUFMdlFwQkVuNVc1eWl5S0NsRE1VdzZTZnR1UnhYSVU0TEhpUU5NRzJOenlDenVELWJQOHFzbUh4OVo5Z050bDlyVUJFWjVrRWw0SjIzaEFOM1NzX2dHVHVJZlFNUUgxT3hMMHR2VzllRmFuRnZ3UjF2WlIweFFiZXEtUzNJS2xlU3dzdFh1QWNhaUpiQVh3RzhIbFEiLCJBUEktS0VZIjoiZFdqV2NnZ0YiLCJpYXQiOjE3MjI0ODM2MDQsImV4cCI6MTcyMjU4MTQxN30.SDXWrfNexX6CzRNso9WznM97pjIsGrhqzUj6Dbctfijy4nHi9kanbvu9RPfN7uMRMBC5rqxZkvvcI5WokZjUIQ",
+        "refreshToken": "eyJhbGciOiJIUzUxMiJ9.eyJ0b2tlbiI6IlJFRlJFU0gtVE9LRU4iLCJSRUZSRVNILVRPS0VOIjoiZXlKaGJHY2lPaUpTVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SjFjMlZ5WDNSNWNHVWlPaUpqYkdsbGJuUWlMQ0owYjJ0bGJsOTBlWEJsSWpvaWRISmhaR1ZmY21WbWNtVnphRjkwYjJ0bGJpSXNJbWR0WDJsa0lqb3dMQ0prWlhacFkyVmZhV1FpT2lJM09ERmlNREpoTkMweE16WmxMVE00TkRFdFlUWTVaaTFoTkRGa09EaG1ZbVl5TTJFaUxDSnJhV1FpT2lKMGNtRmtaVjlyWlhsZmRqRWlMQ0p2Ylc1bGJXRnVZV2RsY21sa0lqb3dMQ0pwYzNNaU9pSnNiMmRwYmw5elpYSjJhV05sSWl3aWMzVmlJam9pVWpVNE9UQTFOall6SWl3aVpYaHdJam94TnpJeU5qVTJOREEwTENKdVltWWlPakUzTWpJME9ETTFORFFzSW1saGRDSTZNVGN5TWpRNE16VTBOQ3dpYW5ScElqb2lZelkwTTJVellqRXROV1ZsTmkwME9HRTVMVGhtTW1RdFpXRTFaamRqWkRVNE5qUTNJbjAub0Z0NjdwWmVqSEJJQWtyZzFXcDBtb0hERlNfUlRZUFYyV0lIRFNBUm1WUEs3eDY4WEZPb1lJWnRYUnlhOWEzdS1ydVlHRU1uOWhnbmg5aWNmTzJ3UjhjaEJMUTRvMGxhckw4bWFWUjZtWWczS183YU9TUUU5VjVpMDNBUUprLVNUUHVqTVk0TVRySWt5Q0JDdWtaRVFaYTM3cElyWjdidWNSSGVlY1k4cC1vIiwiaWF0IjoxNzIyNDgzNjA0fQ._sW8cpcEfG_3zbKWKN90dkg7QjzJ-yGNwvhIacow5hDRFaSA-q5eLG6GUbTVrH4gDfg3DpUCp8v4E1YgjcXRqw",
+        "feedToken": "eyJhbGciOiJIUzUxMiJ9.eyJ1c2VybmFtZSI6IlI1ODkwNTY2MyIsImlhdCI6MTcyMjQ4MzYwNCwiZXhwIjoxNzIyNTcwMDA0fQ.zwuuPsRuLvsnl_gIV4xb4Xv5JWcyl5tbX1bi4f7GuCz1bL1zJ9Z5AsgfB9BdlGpbPsi2knqb1GqCYsppNs3cNA"
+    },
+    "DateTime": "2024-08-01 03:40:03+0000"
+}

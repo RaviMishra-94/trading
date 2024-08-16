@@ -861,12 +861,26 @@ class Strategy():
 
     def calculate_unrealized_pnl(self):
         self.unrealized_pnl = 0
-        # if self.leg1_status == 'open':
-        #     current_price = float(self.get_ltp(self.leg1_data['instrument']))
-        #     self.unrealized_pnl += (float(self.order_data['entryPriceL1']) - current_price) * float(self.leg1_data['quantity'])
-        # if self.leg2_status == 'open':
-        #     current_price = float(self.get_ltp(self.leg1_data['instrument']))
-        #     self.unrealized_pnl += (float(self.order_data['entryPriceL2']) - current_price) * float(self.leg2_data['quantity'])
+        if self.leg1_status == 'open':
+            if "CE" in self.leg1_data['instrument']:
+                current_price = self.ce_prices.get(self.leg1_data['instrument'])
+            else:
+                current_price = self.pe_prices.get(self.leg1_data['instrument'])
+            if not current_price:
+                logger("LTP not found for leg 1 unrealized PNL")
+            else:
+                self.unrealized_pnl += (float(self.order_data['entryPriceL1']) - current_price) * float(self.leg1_data['quantity'])
+
+        if self.leg2_status == 'open':
+            if "CE" in self.leg1_data['instrument']:
+                current_price = self.ce_prices.get(self.leg1_data['instrument'])
+            else:
+                current_price = self.pe_prices.get(self.leg1_data['instrument'])
+            if not current_price:
+                logger("LTP not found for leg 1 unrealized PNL")
+            else:
+                self.unrealized_pnl += (float(self.order_data['entryPriceL1']) - current_price) * float(
+                    self.leg1_data['quantity'])
 
     def calculate_realized_pnl(self):
         try:
@@ -875,7 +889,7 @@ class Strategy():
                     entry_price, entry_quantity = next(iter(entry_data.items()))
                     exit_price, exit_quantity = next(iter(self.exit_price[instrument].items()))
                 
-                    self.realized_pnl += (float(exit_price) * float(exit_quantity)) - (float(entry_price) * float(entry_quantity))
+                    self.realized_pnl += - (float(exit_price) * float(exit_quantity)) + (float(entry_price) * float(entry_quantity))
         except Exception as e:
             print(f"Error calculating realized PNL: {e}")
 
