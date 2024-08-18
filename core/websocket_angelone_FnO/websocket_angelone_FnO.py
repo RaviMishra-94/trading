@@ -87,11 +87,15 @@ class AngelWebSocketClient:
         self.is_running = False
         self.latest_prices = {}
         self.subscribed_instruments = set()
+        self.market_data = GetMarketData()
         self.setup_websocket()
-        self.market_data_fetcher = GetMarketData()
+
       
     def setup_websocket(self):
-        self.sws = SmartWebSocketV2(self.auth_token, self.api_key, self.client_code, self.feed_token)
+        self.sws = SmartWebSocketV2(auth_token=self.auth_token,
+                                    api_key=self.api_key,
+                                    client_code=self.client_code,
+                                    feed_token=self.feed_token)
         self.sws.on_open = self.on_open
         self.sws.on_data = self.on_data
         self.sws.on_error = self.on_error
@@ -99,62 +103,12 @@ class AngelWebSocketClient:
 
     def on_open(self, wsapp):
         logger.info("WebSocket connection opened.")
-        if self.subscribed_instruments:
-            logger.info(f"Attempting to re-subscribe to {len(self.subscribed_instruments)} instruments")
-
-            # Group symbols by exchange
-            symbols_by_exchange = {}
-            for symbol in self.subscribed_instruments:
-                exchange = get_exchange_from_symbol(symbol)
-                if exchange not in symbols_by_exchange:
-                    symbols_by_exchange[exchange] = []
-                symbols_by_exchange[exchange].append(symbol)
-
-            # Subscribe to each group
-            for exchange, symbols in symbols_by_exchange.items():
-                try:
-                    success = self.subscribe(symbols, exchange)
-                    if success:
-                        logger.info(f"Successfully re-subscribed to {len(symbols)} symbols on {exchange}")
-                    else:
-                        logger.error(f"Failed to re-subscribe to symbols on {exchange}")
-                except Exception as e:
-                    logger.error(f"Error during re-subscription for {exchange}: {str(e)}")
-        else:
-            logger.info("No instruments to re-subscribe.")
 
     def on_close(self):
         logger.info("WebSocket connection closed.")
 
     def on_error(self, wsapp, error):
-        logger.error(f"WebSocket error: {error}") # call connect again
-
-
-    def on_data(self, wsapp, message):
-        try:
-            # logger.debug(f"Raw message received: {message}")
-            data = json.loads(message) if isinstance(message, str) else message
-            transformed_data = transform_market_data(data)
-            self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
-            # logger.debug(f"Transformed data: {transformed_data}")
-        except Exception as e:
-            logger.error(f"Error processing message: {str(e)}")
-
-    def get_latest_price(self):
-        return self.latest_prices
-
-    def get_ltp_ws(self, symbol):
-        return self.latest_prices.get(symbol, 0)
-
-    def market_data_fetcher(self, symbols):
-        dict_prices = self.market_data_fetcher.live_data_full_symbol_dict(symbols)
-        try:
-            if dict_prices.get("error"):
-                time.sleep(2)
-                # self.websocket_relogin()
-        except:
-            pass
-        return dict_prices
+        logger.error(f"WebSocket error: {error}")
 
     def connect(self):
         if not self.sws:
@@ -169,23 +123,55 @@ class AngelWebSocketClient:
             self.sws.close_connection()
         logger.info("AngelWebSocketClient disconnected")
 
+    def on_data(self, wsapp, message):
+        try:
+            # logger.debug(f"Raw message received: {message}")
+            data = json.loads(message) if isinstance(message, str) else message
+            transformed_data = transform_market_data(data)
+            self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
+            logger.debug(f"Transformed data: {transformed_data}")
+        except Exception as e:
+            logger.error(f"Error processing message: {str(e)}")
+
+    def connect_again(self):
+        logger.info("Attempting to re-login and reconnect...")
+        self.login_manager.login()
+        self.api_key = self.login_manager.apiKey
+        self.client_code = self.login_manager.client_code
+        self.auth_token = self.login_manager.auth_token
+        self.feed_token = self.login_manager.feed_token
+        self.sws = None
+        self.is_running = False
+        self.latest_prices.clear()
+        self.subscribed_instruments.clear()
+        self.setup_websocket()
+        self.connect()
+        time.sleep(2)
+
+    def get_latest_price(self):
+        return self.latest_prices
+
+    def get_ltp_ws(self, symbol):
+        return self.latest_prices.get(symbol, 0)
+
+    def market_data_fetcher(self, symbols):
+        dict_prices = self.market_data.live_data_full_symbol_dict(symbols)
+        self.latest_prices = dict_prices
+
     def subscribe(self, symbols: list, exchange: str, mode: int = 1) -> bool:
         if not self.sws or not self.is_running:
             logger.info("WebSocket not connected. Connecting now...")
             self.connect()
             time.sleep(2)
-
         missing_instruments = [i for i in symbols if i not in self.subscribed_instruments]
         if missing_instruments:
             try:
                 correlation_id = f"sub_{time.time()}"
                 exchange_type = _get_exchange_type(exchange)
                 token = _get_token_list(symbols)
-
                 if not token:
                     logger.error(f"Failed to get token for {symbols}")
                     return False
-
                 token_list = [{"exchangeType": exchange_type, "tokens": token}]
                 # logger.debug(f"Subscription token list: {token_list}")
                 self.sws.subscribe(correlation_id, mode, token_list)
@@ -193,31 +179,25 @@ class AngelWebSocketClient:
                 return True
             except Exception as e:
                 logger.error(f"Error subscribing to {symbols}: {str(e)}")
-                self.connect()  # call connect again
+                self.market_data_fetcher(symbols)
+                self.connect_again()
                 time.sleep(2)
                 return False
         else:
             logger.info(f"Already subscribed to {symbols}")
             return True
 
-    def connect_again(self):
-        # write a function that will login again wether the session is expired or not
-        pass
-
     def unsubscribe(self, symbol: str, exchange: str, segment: str, mode: int = 1) -> bool:
         if not self.sws:
             logger.error("WebSocket not initialized")
             return False
-
         try:
             correlation_id = f"unsub_{time.time()}"
             exchange_type = _get_exchange_type(exchange)
             token = _get_token_list([symbol])
-            
             if not token:
                 logger.error(f"Failed to get token for {symbol}")
                 return False
-
             token_list = [{"exchangeType": exchange_type, "tokens": [token]}]
             self.sws.unsubscribe(correlation_id, mode, token_list)
             logger.info(f"Successfully unsubscribed from {symbol} on {exchange} ({segment}) with mode {mode}")
@@ -225,7 +205,6 @@ class AngelWebSocketClient:
         except Exception as e:
             logger.error(f"Error unsubscribing from {symbol}: {str(e)}")
             return False
-
 
 def _get_exchange_type(exchange: str) -> int:
     exchange_types = {
@@ -259,7 +238,6 @@ def get_token_from_symbol_fno(symbols: List[str]) -> List[str]:
     except sqlite3.Error as e:
         logger.error(f"Database error: {e}")
         return []
-
     
 def get_symbol_from_token_fno(tokens: str) -> str:
     try:
@@ -288,9 +266,7 @@ def transform_market_data(data):
         "CDS": 13
     }
     exchange = exchange_map.get(data['exchange_type'], "Unknown")
-    
     symbol = get_symbol_from_token_fno(data['token'])
-
     transformed_data = {
         "subscription_mode": data['subscription_mode'],
         "exchange": exchange,
@@ -307,4 +283,3 @@ def get_exchange_from_symbol(instrument):
         return "BFO"
     else:
         return "NFO"
-

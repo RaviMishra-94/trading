@@ -16,9 +16,11 @@ script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'scrip_master.db')
 
 class Strategy:
-    def __init__(self, websocket_client):
+    def __init__(self, websocket_client, strategy_manager, strategy_id):
         self.websocket_client = websocket_client
         self.market_data = GetMarketData()
+        self.strategy_manager = strategy_manager
+        self.strategy_id = strategy_id
         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
         self.credentials_dir = os.path.join(self.root_dir, 'credentials')
         self.session_file = os.path.join(self.credentials_dir, 'session.json')
@@ -59,7 +61,6 @@ class Strategy:
         self.load_credentials()
         self.load_session()
         self.login()
-
 
     def get_ltp(self, instrument):
         """
@@ -173,11 +174,11 @@ class Strategy:
         """
         if self.exchange == 'NSE':
             exchange = 'NFO'
-        elif self.exchange == 'BSE':
+        else:
             exchange = 'BFO'
         success = self.websocket_client.subscribe(self.all_instruments, exchange)
         if success:
-            print(f"subscirbed successful")
+            print(f"subscription successful")
         else:
             print(f"subscription failed")
 
@@ -194,7 +195,7 @@ class Strategy:
     def get_ltp_websocket(self, instrument):
         if self.exchange == 'NSE':
             exchange = 'NFO'
-        elif self.exchange == 'BSE':
+        else:
             exchange = 'BFO'
         success = self.websocket_client.subscribe([instrument], exchange)
         if success:
@@ -234,9 +235,10 @@ class Strategy:
 
     def save_session(self):
         """
-        saves session token in folder credentials
+        Saves session token in folder credentials
         """
         try:
+            os.makedirs(os.path.dirname(self.session_file), exist_ok=True)
             with open(self.session_file, 'w') as file:
                 data = {
                     'token': self.token,
@@ -244,16 +246,11 @@ class Strategy:
                 }
                 json.dump(data, file, indent=4)
                 print(f"Session saved with token: {self.token}")
+        except PermissionError:
+            print(f"Permission denied: Unable to write to {self.session_file}")
         except Exception as error:
             print(f"An error occurred while saving the session: {error}")
 
-    """# add logic if order gives the following response, then relogin
-            {
-            "data": "error",
-            "errorCode": "",
-            "message": "Token/Authorization not found",
-            "status": 1
-        }"""
     def login(self):
         """
         login to the Jainam API if the token is not present or expired
@@ -360,6 +357,7 @@ class Strategy:
             print(f"Failed to save order data: {message}")
 
     def get_status(self):  # for frontend
+        # being called by emit_strategy_status() in app per second
         try:
             self.update_pnl()
         except Exception as e:
@@ -397,7 +395,8 @@ class Strategy:
             'exitPriceL1': next(iter(self.exit_price.get(self.leg1_data.get('instrument'), {}).keys()), None),
             'exitPriceL2': next(iter(self.exit_price.get(self.leg2_data.get('instrument'), {}).keys()), None),
         }
-    
+
+
     @staticmethod
     def get_initial_alpha(instrument):
         match = re.match(r"^[A-Za-z]+", instrument)
@@ -431,49 +430,44 @@ class Strategy:
 
             status1 = self.open_leg(1)
             print(f"leg1 status>> {status1}")
-
             status2 = self.open_leg(2)
             print(f"leg2 status>> {status2}")
 
             if status1 is True and status2 is True:
                 print("Both legs opened successfully.")
+                self.cycle_started_event.set()
+                if self.order_data['adjustmentCycle'] == 'Cycle 1':
+                    self.cycle(1)
+                elif self.order_data['adjustmentCycle'] == 'Cycle 2':
+                    self.cycle(2)
+                elif self.order_data['adjustmentCycle'] == 'Cycle 3':
+                    self.cycle(3)
+            elif status1 is True and status2 is False:
+                self.close_leg(1)
+                print("Error opening leg 2, exiting strategy")
+                self.cycle_started_event.clear()
+            elif status1 is False and status2 is True:
+                self.close_leg(2)
+                print("Error opening leg 1, exiting strategy")
+                self.cycle_started_event.clear()
             else:
-                if status1 is False and status2 is False:
-                    print("Error opening both legs")
-                elif status1 is False:
-                    print("Error opening leg 1")
-                else:
-                    if status2 is False:
-                        if status1 is True:
-                            print("Closing leg 1.")
-                            self.close_leg(1)
-                        print("Error opening leg 2")
                 print("Exiting strategy as both legs could not be opened successfully.")
-                self.cleanup()
+                self.cycle_started_event.clear()
                 return
-            # Only proceed with cycles if both legs are open
-            self.cycle_started_event.set()
-            if self.order_data['adjustmentCycle'] == 'Cycle 1':
-                self.cycle(1)
-            elif self.order_data['adjustmentCycle'] == 'Cycle 2':
-                self.cycle(2)
-            elif self.order_data['adjustmentCycle'] == 'Cycle 3':
-                self.cycle(3)
-
         except Exception as e:
             print(f"Error in execution of order: {e}")
             self.cleanup()
-            self.cycle_started_event.clear()
 
     def is_cycle_started(self):
         return self.cycle_started_event.is_set()
 
     def cleanup(self):
-        self.cycle_started_event.is_set()
+        self.cycle_started_event.clear()
         self.close_all_positions()
         self.stop_price_fetching()
         self.stop_continuous_subscription()
         logger.info("Strategy cleanup completed")
+        self.strategy_manager.remove_strategy(self.strategy_id)
 
     # dynamic cycle
     def cycle(self, no_of_adjustments):
@@ -542,7 +536,7 @@ class Strategy:
         """
         self.stop_cycle_flag = True
         print("Cycle stop requested.")
-        return True
+        return True # always returning true need to introduce condtions, check if legs closed or not then return accordingly
 
     def place_order(self, transaction_type, instrument, order_type, product_type, quantity):
         converted_instrument = convert_instrument_format(instrument)
@@ -566,21 +560,32 @@ class Strategy:
             "uniqueOrderId": unique_order_id
         }
         order = Order(**order_data)
-        try:
-            result = self.jainam_instance.placeOrder(order=order, clientID="*****").to_dict()
-            print(result)
-            if result.get('status') == 0:
-                order_id = result.get('orderId')
-                time.sleep(0.2)
-                status, entry_price = self.get_entry_price(order_id)
-                print(f"Order placed for leg with ID: {order_id} and entry price: {entry_price}")
-                return order_id, entry_price, status
-            else:
-                print("Error placing order for leg")
+        max_retries = 2
+        for attempt in range(max_retries):
+            try:
+                result = self.jainam_instance.placeOrder(order=order, clientID="*****").to_dict()
+                print(result)
+                if result.get('status') == 0:
+                    order_id = result.get('orderId')
+                    time.sleep(0.2)
+                    status, entry_price = self.get_entry_price(order_id)
+                    print(f"Order placed for leg with ID: {order_id} and entry price: {entry_price}")
+                    return order_id, entry_price, status
+                elif result.get('status') == 1 and result.get('message') == "Token/Authorization not found":
+                    self.token = None
+                    self.times_stamp = None
+                    self.login()
+                    if attempt < max_retries - 1:
+                        continue
+                    else:
+                        print("Failed to place order after re-login attempt.")
+                        return None, None, False
+                else:
+                    print(f"Error placing order for leg: {result.get('message')}")
+                    return None, None, False
+            except Exception as error:
+                print("An error occurred while placing order for leg:", error)
                 return None, None, False
-        except Exception as error:
-            print("An error occurred while placing order for leg:", error)
-            return None, None, False
 
     def get_entry_price(self, order_id):
         order_status = self.jainam_instance.getOrderBook(userID="*****")
@@ -760,11 +765,11 @@ class Strategy:
             if new_leg_instrument:
                 self.close_leg(2)
                 new_lot_size = get_lot_size(new_leg_instrument)
-                new_quantity = new_lot_size * self.order_data['lotsL1']
+                new_quantity = new_lot_size * self.order_data['lotsL2']
                 instrument_l2 = new_leg_instrument
                 quantity_l2 = new_quantity
-                order_type_l2 = self.order_type['orderTypeL1']
-                product_type_l2 = self.order_type['productTypeL1']
+                order_type_l2 = self.order_type['orderTypeL2']
+                product_type_l2 = self.order_type['productTypeL2']
                 self.leg2_data = {
                     'instrument': instrument_l2,
                     'orderType': order_type_l2,
@@ -782,11 +787,11 @@ class Strategy:
             if new_leg_instrument:
                 self.close_leg(1)
                 new_lot_size = get_lot_size(new_leg_instrument)
-                new_quantity = new_lot_size * self.order_data['lotsL2']
+                new_quantity = new_lot_size * self.order_data['lotsL1']
                 instrument_l1 = new_leg_instrument
                 quantity_l1 = new_quantity
-                order_type_l1 = self.order_type['orderTypeL2']
-                product_type_l1 = self.order_type['productTypeL2']
+                order_type_l1 = self.order_type['orderTypeL1']
+                product_type_l1 = self.order_type['productTypeL1']
                 self.leg1_data = {
                     'instrument': instrument_l1,
                     'orderType': order_type_l1,
@@ -966,8 +971,8 @@ def convert_instrument_format(instrument):
         'SENSEX': 'friday',
         'default': 'thursday'
     }
-    def get_last_expiry_date(year, month, day_name):
-        last_day = datetime(year, month + 1, 1) - timedelta(days=1)
+    def get_last_expiry_date(expiry_year, expiry_month, day_name):
+        last_day = datetime(expiry_year, expiry_month + 1, 1) - timedelta(days=1)
         while last_day.strftime('%A').lower() != day_name:
             last_day -= timedelta(days=1)
         return last_day
