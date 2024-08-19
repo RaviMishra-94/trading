@@ -48,3 +48,22 @@ class DbManager:
             return True, str(result.inserted_id)
         except Exception as e:
             return False, f"Error saving leg: {str(e)}"
+
+    @classmethod
+    def save_pnl(cls, strategy_id, total, unrealized, realized, adjustment):
+        leg_document = {
+            "_id": {
+                "strategy_id": strategy_id,
+                "date_time": datetime.now()
+            },
+            "total": total,
+            "unrealized": unrealized,
+            "realized": realized,
+            "adjustment": adjustment
+        }
+
+        try:
+            result = cls.placed_orders_collection.insert_one(leg_document)
+            return True, str(result.inserted_id)
+        except Exception as e:
+            return False, f"Error saving leg: {str(e)}"

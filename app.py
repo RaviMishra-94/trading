@@ -247,6 +247,8 @@ def start_strategy():
         if field not in data:
             return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
 
+    # insert check exittime > entrytime
+
     strategy_id = str(uuid.uuid4())
 
     cycle_started = strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)

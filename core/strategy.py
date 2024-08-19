@@ -56,8 +56,7 @@ class Strategy:
         self.all_instruments = []
         self.fetch_thread = None
         self.subscribe_thread = None
-        self.stop_fetching = Event()
-        self.stop_subscribing = Event()
+        self.subscribed_instruments_for_unsubscription = set()
         self.load_credentials()
         self.load_session()
         self.login()
@@ -65,141 +64,66 @@ class Strategy:
     def get_ltp(self, instrument):
         """
         fetches the ltp directly from websocket_angelone_FnO's latest_prices dictionary
-        not suitable if large number of instruments are to be fetched or are already subscribed
+        not suitable if large number of instruments are to be fetched
+        if calling this in strategy, use .get(instrument)
         """
         return self.websocket_client.get_ltp_ws(instrument)
 
-    def get_pe_ltp(self, pe_instruments):
-        """
-        fetches full dictionary of latest_prices from websocket_angelone_FnO
-        this dictionary is being updated/populated continuously start_continuous_subscription method in strategy in a separate thread
-        two separte dictionaries are maintained in strategy for CE and PE instruments.
-        It is being done to speed up the process of fetching ltp while selecting instruments for adjustment
-        """
-        ltp = self.websocket_client.get_latest_price()
-        return {instrument: ltp.get(instrument) for instrument in pe_instruments}
-
-    def get_ce_ltp(self, ce_instruments):
-        ltp = self.websocket_client.get_latest_price()
-        return {instrument: ltp.get(instrument) for instrument in ce_instruments}
-
-    def start_price_fetching(self):
-        """
-        starts fetching prices of expiry of leg1 and leg2, where leg1 and leg2 expiry are same
-        it runs continuously in a separate thread
-        """
-        if self.fetch_thread is not None and self.fetch_thread.is_alive():
-            print("Price fetching is already running.")
-            return
-        self.stop_fetching.clear()
-        self.fetch_thread = Thread(target=self._fetch_prices_continuously)
-        self.fetch_thread.start()
-        print("Started continuous price fetching.")
-
-    def stop_price_fetching(self):
-        """
-        stops fetching prices, when cycle is stopped and cleanup is called
-        """
-        if self.fetch_thread is None or not self.fetch_thread.is_alive():
-            print("Price fetching is not running.")
-            return
-        self.stop_fetching.set()
-        self.fetch_thread.join()
-        print("Stopped continuous price fetching.")
-
-    def _fetch_prices_continuously(self, interval=2):
-        """
-        fetches prices of instruments continuously
-        """
-        while not self.stop_fetching.is_set():
-            ce_ltp = self.get_ce_ltp(self.ce_instruments)
-            pe_ltp = self.get_pe_ltp(self.pe_instruments)
-            with Lock():
-                self.ce_prices = ce_ltp
-                self.pe_prices = pe_ltp
-            time.sleep(interval)
-
-    def start_continuous_subscription(self):
-        """
-        starts continuous subscription of instruments in a new thread
-        is to be started pre opening of legs so, instruments are already subscribed when legs are opened.
-        this approach reduces the time to fetch ltp
-        """
-        if self.subscribe_thread is not None and self.subscribe_thread.is_alive():
-            print("Continuous subscription is already running.")
-            return
-        self.stop_subscribing.clear()
-        self.subscribe_thread = Thread(target=self._subscribe_continuously)
-        self.subscribe_thread.start()
-        print("Started continuous subscription.")
-
-    def stop_continuous_subscription(self):
-        """
-        stops continuous subscription of instruments, should to be called to close thread when cycle is stopped
-        presently being called in cleanup
-        """
-        if self.subscribe_thread is None or not self.subscribe_thread.is_alive():
-            print("Continuous subscription is not running.")
-            return
-        self.stop_subscribing.set()
-        self.subscribe_thread.join()
-        print("Stopped continuous subscription.")
-
-    def _subscribe_continuously(self, interval=10):
-        """
-        subscribes to instruments continuously at an interval
-        it is done so beacuse angelone disconnects after some random time
-        """
-        while not self.stop_subscribing.is_set():
-            try:
-                if self.exchange == 'NSE':
-                    exchange = 'NFO'
-                elif self.exchange == 'BSE':
-                    exchange = 'BFO'
-                else:
-                    print(f"Unknown exchange: {self.exchange}")
-                    return
-                success = self.websocket_client.subscribe(self.all_instruments, exchange)
-                if success:
-                    print(f"Subscription successful at {time.strftime('%Y-%m-%d %H:%M:%S')}")
-                else:
-                    print(f"Subscription failed at {time.strftime('%Y-%m-%d %H:%M:%S')}")
-            except Exception as e:
-                print(f"Error during subscription: {str(e)}")
-            time.sleep(interval)
-
-    def prefetch_sub(self):
-        """
-        fetches instruments from same expiry as leg1 and leg2, breaks them into two lists of CE and PE instruments
-        """
-        if self.exchange == 'NSE':
-            exchange = 'NFO'
-        else:
-            exchange = 'BFO'
-        success = self.websocket_client.subscribe(self.all_instruments, exchange)
-        if success:
-            print(f"subscription successful")
-        else:
-            print(f"subscription failed")
-
     def prefetch_instruments(self):
+        """
+        gets instuments in same expiry as leg1 and leg2. saves them in three lists.
+        prefetching is done as it saves time during finding new instrument
+        """
         instruments = find_new_instruments(self.leg1_data.get('instrument', self.leg2_data.get('instrument')))
         self.all_instruments = instruments
         self.ce_instruments = [instrument for instrument in instruments if 'CE' in instrument]
         self.pe_instruments = [instrument for instrument in instruments if 'PE' in instrument]
 
     def ltp_from_market_data(self, instruments):
-        results = self.market_data.live_data_full_symbol_dict(instruments)
+        """
+        :param instruments, exchange_to_sub_unsub = NFO or BFO
+        :return: results: dictionary {instrument:ltp,....}
+        """
+        results = self.market_data.live_data_full_symbol_dict(instruments, self.exchange_to_sub_unsub())
+        print("used market data for opposite type instrument")
         return results
 
     def get_ltp_websocket(self, instrument):
-        if self.exchange == 'NSE':
-            exchange = 'NFO'
-        else:
-            exchange = 'BFO'
-        success = self.websocket_client.subscribe([instrument], exchange)
+        """
+        :param instrument, exchange_to_sub_unsub = NFO or BFO
+        :return: ltp
+        uses angelone_websocket, if that fails then uses angelone, market_data api
+        """
+        self.subscribed_instruments_for_unsubscription.add(instrument)
+        success = self.websocket_client.subscribe([instrument], self.exchange_to_sub_unsub())
         if success:
-            return self.websocket_client.get_ltp_ws(instrument)
+            result = self.websocket_client.get_ltp_ws(instrument)
+            if result == 0 or result is None:
+                market_ltp = self.ltp_from_market_data([instrument])
+                symbol_ltp = market_ltp.get(instrument)
+                print("used market data due to no ltp from ws")
+                return symbol_ltp
+            return result
+        else:
+            market_ltp = self.ltp_from_market_data([instrument])
+            symbol_ltp = market_ltp.get(instrument)
+            return symbol_ltp
+
+    def exchange_to_sub_unsub(self):
+        if self.exchange == 'NSE':
+            return 'NFO'
+        else:
+            return 'BFO'
+
+    def unsubsribe(self):
+        """
+        should be called at end of execution of strategy
+        """
+        success = self.websocket_client.unsubscribe(self.subscribed_instruments_for_unsubscription, self.exchange_to_sub_unsub())
+        if success:
+            print(f"unsubscription of {self.exchange_to_sub_unsub()} successful.")
+        else:
+            print(f"issue in unsubscription of {self.exchange_to_sub_unsub()} ")
 
     def load_credentials(self):
         """
@@ -281,7 +205,7 @@ class Strategy:
 
     def get_order_from_frontend(self, frontend_order, user_email):
         """
-        gets the order data from the frontend and stores it in the order_data attribute
+        gets the order data from the frontend and stores it in attributes: order_data, order_type, leg1_data, leg2_data
         """
         # Common data for both legs
         entry_time = datetime.strptime(frontend_order['entryTime'], "%Y-%m-%dT%H:%M:%S")
@@ -357,11 +281,9 @@ class Strategy:
             print(f"Failed to save order data: {message}")
 
     def get_status(self):  # for frontend
-        # being called by emit_strategy_status() in app per second
-        try:
-            self.update_pnl()
-        except Exception as e:
-            print(f"Error updating pnl: {e}")
+        """
+        being called by emit_strategy_status() in app per second to emit data to frontend via socket.io
+        """
         return {
             'leg1_status': self.leg1_status,
             'leg2_status': self.leg2_status,
@@ -398,7 +320,7 @@ class Strategy:
 
 
     @staticmethod
-    def get_initial_alpha(instrument):
+    def get_initial_alpha(instrument): # ask pratik if expiry or index of instrument should be same?
         match = re.match(r"^[A-Za-z]+", instrument)
         match = match.group(0) if match else ""
         return match
@@ -410,19 +332,13 @@ class Strategy:
                 return
             print("Preparing to start strategy")
             self.get_order_from_frontend(data, user_email=data.get('useremail', 'test@gmail.com'))
-            entry_time = self.order_data['entryTime']
-            self.prefetch_instruments()
-            # self.prefetch_sub()
-            # time.sleep(0.5)
-            # self.start_continuous_subscription()
-            # time.sleep(2)
-            # self.start_price_fetching()
-            # time.sleep(8)  # breathing time for fetching prices, so dictionary of approx 200 instruments is ready
-
             if not self.leg1_data or not self.leg2_data:
                 print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
                 return
 
+            self.prefetch_instruments()
+
+            entry_time = self.order_data['entryTime']
             while datetime.now() < entry_time:
                 time_left = entry_time - datetime.now()
                 print(f"Waiting to start. Time left: {time_left}")
@@ -464,10 +380,9 @@ class Strategy:
     def cleanup(self):
         self.cycle_started_event.clear()
         self.close_all_positions()
-        self.stop_price_fetching()
-        self.stop_continuous_subscription()
-        logger.info("Strategy cleanup completed")
+        self.unsubsribe()
         self.strategy_manager.remove_strategy(self.strategy_id)
+        logger.info("Strategy cleanup completed")
 
     # dynamic cycle
     def cycle(self, no_of_adjustments):
@@ -477,13 +392,12 @@ class Strategy:
             max_true_count = 5 - int(no_of_adjustments)
 
             while true_count < max_true_count:
-                # Check if the cycle stop has been requested
                 self.adjustment_count = true_count
                 if self.stop_cycle_flag:
                     print("Cycle stop detected. Exiting cycle.")
                     self.cleanup()
                     return
-                # Check if current time has reached or passed the exit time
+
                 if datetime.now() >= self.order_data['exitTime']:
                     print("Exit time reached. Closing all positions and exiting cycle.")
                     self.cleanup()
@@ -500,11 +414,14 @@ class Strategy:
                         return
                 else:
                     print("Adjustment not needed or unsuccessful.")
+                try:
+                    self.update_pnl()
+                except Exception as e:
+                    print(f"Error updating pnl: {e}")
                 time.sleep(1)
             print(f"Profit adjustments complete. Total successful adjustments: {true_count}. Starting loss leg adjustments.")
 
             while True:
-                # Check if the cycle stop has been requested
                 if self.stop_cycle_flag:
                     print("Cycle stop detected. Exiting cycle.")
                     self.cleanup()
@@ -523,7 +440,12 @@ class Strategy:
                     return
                 else:
                     print("Adjustment not needed or unsuccessful.")
+                try:
+                    self.update_pnl()
+                except Exception as e:
+                    print(f"Error updating pnl: {e}")
                 time.sleep(1)
+            self.adjustment_count = +1
             print("Cycle completed. Closing all positions.")
             self.cleanup()
         except Exception as e:
@@ -538,7 +460,7 @@ class Strategy:
         print("Cycle stop requested.")
         return True # always returning true need to introduce condtions, check if legs closed or not then return accordingly
 
-    def place_order(self, transaction_type, instrument, order_type, product_type, quantity):
+    def place_order(self, transactionType, instrument, orderType, productType, quantity):
         converted_instrument = convert_instrument_format(instrument)
         if converted_instrument is None:
             print(f"Failed to convert instrument format for {instrument}. Aborting order placement.")
@@ -546,12 +468,12 @@ class Strategy:
         current_datetime = datetime.now().strftime("%Y%m%d%H%M%S%f")
         unique_order_id = (instrument + current_datetime)[-18:]
         order_data = {
-            "transactionType": transaction_type,
+            "transactionType": transactionType,
             "tradingSymbol": converted_instrument,
             "exchange": self.exchange,
             "segment": "FO",
-            "orderType": order_type,
-            "productType": "NRML" if product_type == "NORMAL" else product_type,
+            "orderType": orderType,
+            "productType": "NRML" if productType == "NORMAL" else productType,
             "price": 0,
             "quantity": int(quantity),
             "discQuantity": 0,
@@ -567,7 +489,7 @@ class Strategy:
                 print(result)
                 if result.get('status') == 0:
                     order_id = result.get('orderId')
-                    time.sleep(0.2)
+                    time.sleep(0.1)
                     status, entry_price = self.get_entry_price(order_id)
                     print(f"Order placed for leg with ID: {order_id} and entry price: {entry_price}")
                     return order_id, entry_price, status
@@ -588,6 +510,11 @@ class Strategy:
                 return None, None, False
 
     def get_entry_price(self, order_id):
+        """
+        calls orderbook to get entry/exit price, status is not called as it is unrealiable.
+        :param order_id
+        :return: boolean, entry/exit price
+        """
         order_status = self.jainam_instance.getOrderBook(userID="*****")
         order_status = order_status.to_dict()
         order_book = order_status.get('orderBook', [])
@@ -705,20 +632,16 @@ class Strategy:
         else:
             return None
 
-    def select_nearest_price_leg(self):
+    def select_nearest_price_leg(self, existing_leg):
         try:
-            existing_leg = self.get_open_leg()
-            # existing_leg_price = self.ce_prices.get(existing_leg)
             existing_leg_price = self.get_ltp_websocket(existing_leg)
             if existing_leg_price is None:
                 print("Existing leg price is None. Cannot proceed.")
                 return None
             if 'CE' in existing_leg:
-                # opposite_type_prices = self.pe_prices
-                opposite_type_prices = self.ltp_from_market_data(self.ce_instruments)
-            else:
-                # opposite_type_prices = self.ce_prices
                 opposite_type_prices = self.ltp_from_market_data(self.pe_instruments)
+            else:
+                opposite_type_prices = self.ltp_from_market_data(self.ce_instruments)
             nearest_instrument, nearest_price = max(
                 ((instrument, price) for instrument, price in opposite_type_prices.items()
                  if price is not None and isinstance(price, (int, float)) and price <= existing_leg_price),
@@ -739,10 +662,6 @@ class Strategy:
         max_retries = 3
         retry_delay = 1  # seconds
         for attempt in range(max_retries):
-            # if 'CE' in instrument:
-            #     ltp = self.ce_prices.get(instrument)
-            # else:
-            #     ltp = self.pe_prices.get(instrument)
             ltp = self.get_ltp_websocket(instrument)
             if ltp is not None:
                 return ltp
@@ -760,10 +679,14 @@ class Strategy:
             return False
         print(self.leg1_data['instrument'], "price:", ltp_l1, self.leg2_data['instrument'], "price:", ltp_l2)
         if ltp_l1 >= float(self.order_data['adjustement']) * ltp_l2:
-            new_leg_instrument, new_price = self.select_nearest_price_leg()
+            new_leg_instrument, new_price = self.select_nearest_price_leg(self.leg1_data['instrument'])
             print(new_leg_instrument, new_price)
             if new_leg_instrument:
-                self.close_leg(2)
+                leg_to_close = self.leg2_data.get('instrument')
+                success = self.close_leg(2)
+                if not success:
+                    logger.info(f"unable to close leg2: {leg_to_close} ")
+                    return False
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL2']
                 instrument_l2 = new_leg_instrument
@@ -778,14 +701,19 @@ class Strategy:
                 }
                 status = self.open_new_leg()
                 if status is False:
-                    print("Error opening new leg.")
-            return True
+                    logger.info(f"closed leg2: {leg_to_close}, but unable to open new leg:{new_leg_instrument}")
+                self._save_pnl()
+                return True
 
         if ltp_l2 >= float(self.order_data['adjustement']) * ltp_l1:
-            new_leg_instrument, new_price = self.select_nearest_price_leg()
+            new_leg_instrument, new_price = self.select_nearest_price_leg(self.leg2_data['instrument'])
             print(new_leg_instrument, new_price)
             if new_leg_instrument:
-                self.close_leg(1)
+                leg_to_close = self.leg1_data.get('instrument')
+                success = self.close_leg(1)
+                if not success:
+                    logger.info(f"unable to close leg1: {leg_to_close} ")
+                    return False
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL1']
                 instrument_l1 = new_leg_instrument
@@ -800,8 +728,9 @@ class Strategy:
                 }
                 status = self.open_new_leg()
                 if status is False:
-                    print("Error opening new leg.")
-            return True
+                    logger.info(f"closed leg1: {leg_to_close}, but unable to open new leg:{new_leg_instrument}")
+                self._save_pnl()
+                return True
         return False
 
     def adjustment_loss_leg(self):
@@ -813,10 +742,14 @@ class Strategy:
             return False
         print(self.leg1_data['instrument'], "price:", ltp_l1, self.leg2_data['instrument'], "price:", ltp_l2)
         if ltp_l1 >= float(self.order_data['adjustement']) * ltp_l2:
-            new_leg_instrument, new_price = self.select_nearest_price_leg()
+            new_leg_instrument, new_price = self.select_nearest_price_leg(self.leg2_data['instrument'])
             print(new_leg_instrument, new_price)
             if new_leg_instrument:
-                self.close_leg(1)
+                leg_to_close = self.leg1_data.get('instrument')
+                success = self.close_leg(1)
+                if not success:
+                    logger.info(f"unable to close leg1: {leg_to_close} ")
+                    return False
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL1']
                 instrument_l1 = new_leg_instrument
@@ -831,14 +764,19 @@ class Strategy:
                 }
                 status = self.open_new_leg()
                 if status is False:
-                    print("Error opening new leg.")
-            return True
+                    logger.info(f"closed leg1: {leg_to_close}, but unable to open new leg:{new_leg_instrument}")
+                self._save_pnl()
+                return True
 
         if ltp_l2 >= float(self.order_data['adjustement']) * ltp_l1:
-            new_leg_instrument, new_price = self.select_nearest_price_leg()
+            new_leg_instrument, new_price = self.select_nearest_price_leg(self.leg1_data['instrument'])
             print(new_leg_instrument, new_price)
             if new_leg_instrument:
-                self.close_leg(2)
+                leg_to_close = self.leg2_data.get('instrument')
+                success = self.close_leg(2)
+                if not success:
+                    logger.info(f"unable to close leg2: {leg_to_close} ")
+                    return False
                 new_lot_size = get_lot_size(new_leg_instrument)
                 new_quantity = new_lot_size * self.order_data['lotsL2']
                 instrument_l2 = new_leg_instrument
@@ -853,10 +791,19 @@ class Strategy:
                 }
                 status = self.open_new_leg()
                 if status is False:
-                    print("Error opening new leg.")
-            return True
+                    logger.info(f"closed leg2: {leg_to_close}, but unable to open new leg:{new_leg_instrument}")
+                self._save_pnl()
+                return True
         return False
-    
+
+    def _save_pnl(self):
+        try:
+            success, doc_id = DbManager.save_pnl(self.strategy_id, self.total_pnl, self.unrealized_pnl, self.realized_pnl, self.adjustment_count)
+            if success:
+                print(f"pnl_data saved in {doc_id}")
+        except Exception as e:
+            print(f"saving pnl issue: {e}")
+
     def update_pnl(self):
         self.calculate_unrealized_pnl()
         self.calculate_realized_pnl()
@@ -867,26 +814,17 @@ class Strategy:
         self.unrealized_pnl = 0
         try:
             if self.leg1_status == 'open':
-                # if "CE" in self.leg1_data['instrument']:
-                #     current_price = self.ce_prices.get(self.leg1_data['instrument'])
-                # else:
-                #     current_price = self.pe_prices.get(self.leg1_data['instrument'])
                 current_price = self.get_ltp_websocket(self.leg1_data['instrument'])
                 if not current_price:
-                    logger("LTP not found for leg 1 unrealized PNL")
+                    print("LTP not found for leg 1 unrealized PNL")
                 else:
-                    self.unrealized_pnl += (float(self.order_data['entryPriceL1']) - current_price) * float(self.leg1_data['quantity'])
+                    self.unrealized_pnl += (float(self.entryPriceL1) - current_price) * float(self.leg1_data['quantity'])
             if self.leg2_status == 'open':
-                # if "CE" in self.leg2_data['instrument']:
-                #     current_price = self.ce_prices.get(self.leg2_data['instrument'])
-                # else:
-                #     current_price = self.pe_prices.get(self.leg2_data['instrument'])
                 current_price = self.get_ltp_websocket(self.leg2_data['instrument'])
                 if not current_price:
-                    logger("LTP not found for leg 1 unrealized PNL")
+                    print("LTP not found for leg 1 unrealized PNL")
                 else:
-                    self.unrealized_pnl += (float(self.order_data['entryPriceL1']) - current_price) * float(
-                        self.leg1_data['quantity'])
+                    self.unrealized_pnl += (float(self.entryPriceL2) - current_price) * float(self.leg1_data['quantity'])
         except Exception as e:
             print(f"unrealized pnl issue: {e}")
 

@@ -90,7 +90,6 @@ class AngelWebSocketClient:
         self.market_data = GetMarketData()
         self.setup_websocket()
 
-      
     def setup_websocket(self):
         self.sws = SmartWebSocketV2(auth_token=self.auth_token,
                                     api_key=self.api_key,
@@ -108,7 +107,14 @@ class AngelWebSocketClient:
         logger.info("WebSocket connection closed.")
 
     def on_error(self, wsapp, error):
+        self.latest_prices.clear()
+        self.subscribed_instruments.clear()
         logger.error(f"WebSocket error: {error}")
+        try:
+            self.connect_again()
+            time.sleep(2)
+        except Exception as e:
+            print(f"could not connect_again{e}")
 
     def connect(self):
         if not self.sws:
@@ -125,11 +131,11 @@ class AngelWebSocketClient:
 
     def on_data(self, wsapp, message):
         try:
-            # logger.debug(f"Raw message received: {message}")
             data = json.loads(message) if isinstance(message, str) else message
             transformed_data = transform_market_data(data)
             self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
-            logger.debug(f"Transformed data: {transformed_data}")
+            # logger.debug(f"Raw message received: {message}")
+            # logger.debug(f"Transformed data: {transformed_data}")
         except Exception as e:
             logger.error(f"Error processing message: {str(e)}")
 
@@ -152,13 +158,26 @@ class AngelWebSocketClient:
         return self.latest_prices
 
     def get_ltp_ws(self, symbol):
-        return self.latest_prices.get(symbol, 0)
+        result = self.latest_prices.get(symbol, 0)
+        # print(f" get_ltp_ws = {symbol} : {result}")
+        return result
 
-    def market_data_fetcher(self, symbols):
-        dict_prices = self.market_data.live_data_full_symbol_dict(symbols)
+    def market_data_fetcher(self, symbols, exchange):
+        dict_prices = self.market_data.live_data_full_symbol_dict(symbols, exchange)
         self.latest_prices = dict_prices
 
     def subscribe(self, symbols: list, exchange: str, mode: int = 1) -> bool:
+        """
+        :param symbols: in format of angelone scripmaster
+        :param exchange: string, NFO or BFO
+        :param mode: integer
+                It denotes the subscription type
+                possible values -> 1, 2 and 3
+                1 -> LTP
+                2 -> Quote
+                3 -> Snap Quote
+        :return: boolean
+        """
         if not self.sws or not self.is_running:
             logger.info("WebSocket not connected. Connecting now...")
             self.connect()
@@ -173,37 +192,40 @@ class AngelWebSocketClient:
                     logger.error(f"Failed to get token for {symbols}")
                     return False
                 token_list = [{"exchangeType": exchange_type, "tokens": token}]
-                # logger.debug(f"Subscription token list: {token_list}")
                 self.sws.subscribe(correlation_id, mode, token_list)
-                logger.info(f"Successfully subscribed to {symbols} on {exchange} with mode {mode}")
+                # logger.info(f"Successfully subscribed to {symbols} on {exchange} with mode {mode}")
+                self.subscribed_instruments.update(symbols)
                 return True
             except Exception as e:
                 logger.error(f"Error subscribing to {symbols}: {str(e)}")
-                self.market_data_fetcher(symbols)
-                self.connect_again()
-                time.sleep(2)
+                self.market_data_fetcher(symbols, exchange)
+                try:
+                    self.connect_again()
+                    time.sleep(2)
+                except Exception as e:
+                    print(f"could not connect_again{e}")
                 return False
         else:
             logger.info(f"Already subscribed to {symbols}")
             return True
 
-    def unsubscribe(self, symbol: str, exchange: str, segment: str, mode: int = 1) -> bool:
+    def unsubscribe(self, symbols: list, exchange: str, mode: int = 1) -> bool:
         if not self.sws:
             logger.error("WebSocket not initialized")
             return False
         try:
             correlation_id = f"unsub_{time.time()}"
             exchange_type = _get_exchange_type(exchange)
-            token = _get_token_list([symbol])
+            token = _get_token_list(symbols)
             if not token:
-                logger.error(f"Failed to get token for {symbol}")
+                logger.error(f"Failed to get token for {symbols}")
                 return False
-            token_list = [{"exchangeType": exchange_type, "tokens": [token]}]
+            token_list = [{"exchangeType": exchange_type, "tokens": token}]
             self.sws.unsubscribe(correlation_id, mode, token_list)
-            logger.info(f"Successfully unsubscribed from {symbol} on {exchange} ({segment}) with mode {mode}")
+            logger.info(f"Successfully unsubscribed from {symbols} on {exchange} with mode {mode}")
             return True
         except Exception as e:
-            logger.error(f"Error unsubscribing from {symbol}: {str(e)}")
+            logger.error(f"Error unsubscribing from {symbols}: {str(e)}")
             return False
 
 def _get_exchange_type(exchange: str) -> int:

@@ -1,4 +1,4 @@
-from core.angelone.angelOne_scrip_master import get_token_id_from_symbol, get_token_and_exchange_from_symbol
+from core.angelone.angelOne_scrip_master import get_token_id_from_symbol, get_tokens_from_symbols
 from core.body.Order import Order
 from urllib.parse import urljoin
 from logzero import logger
@@ -370,44 +370,30 @@ class AngelOne(object):
             logger.error(f"Invalid order variety: {variety}")
             return "NORMAL"
 
-    def getMarketData(self, orders):
-        token_list = []
-        for order in orders:
-            token = self._getSymbolToken(order)
-            token_list.append(token)
+    def getMarketDataNew(self, symbols, exchange):
+        tokens = self._getTokenofSymbols(symbols)
         params = {
             "mode": "LTP",
             "exchangeTokens": {
-                order.exchange: token_list
+                exchange: tokens
             }
         }
-        response = self._postRequest("api.market.data", params)
-        return response
-
-    def getMarketDataNew(self, symbol):
-        token, exchange = self._getTokenExchnageSymbol(symbol)
-        params = {
-            "mode": "LTP",
-            "exchangeTokens": {
-                exchange: [token]
-            }
-        }
-        response = self._postRequest("api.market.data", params)
-        if response is not None and response.get('status', False):
-            fetched_data = response['data'].get('fetched', [])
-            if fetched_data:
-                return fetched_data[0].get('ltp')
-            else:
-                return 'No data fetched'
-        elif response is not None:
-            return response.get('errorcode', 'Unknown error')
+        market_response = self._postRequest("api.market.data", params)
+        result = {}
+        if market_response is not None and market_response.get('status', False):
+            fetched_data = market_response['data'].get('fetched', [])
+            for item in fetched_data:
+                trading_symbol = item.get('tradingSymbol')
+                ltp = item.get('ltp')
+                if trading_symbol and ltp is not None:
+                    result[trading_symbol] = ltp
+            return result
+        elif market_response is not None:
+            return {'error': market_response.get('errorcode', 'Unknown error')}
         else:
-            return None
+            return {'error': 'No response from server'}
 
-    def _getTokenExchnageSymbol(self, symbol):
+    def _getTokenofSymbols(self, symbols):
         """Get symbol token for angel one"""
-        result = get_token_and_exchange_from_symbol(symbol)
-        if result == (None, None):
-            return None, None
-        token, segment = result
-        return str(token), segment
+        result = get_tokens_from_symbols(symbols)
+        return  result

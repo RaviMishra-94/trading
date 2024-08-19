@@ -134,36 +134,21 @@ def get_token_id_from_symbol(symbol: str, exchange: str):
         return row[0]
     else:
         return None
-    
-def get_token_and_exchange_from_symbol(symbol):
-    """
-    Get the token id from the sytmbol and exchange
-    :param symbol:
-    :param exchange:
-        NSE
-        BSE
-        NFO
-        CDS
-        MCX
-        NCDEX
-        BFO
-    :return token_id:
-    """
 
+    
+def get_tokens_from_symbols(symbols):
     conn = sqlite3.connect(_db_filename)
     cursor = conn.cursor()
+    tokens = []
     try:
-        cursor.execute("SELECT Token, Segment FROM angelOne_scrip_data WHERE Symbol = ?", (symbol,))
-    except:
-        download_csv_from_url()
-        store_csv_to_sqlite()
-        cursor.execute("SELECT Token, Segment FROM angelOne_scrip_data WHERE Symbol = ?", (symbol,))
-    row = cursor.fetchone()
-    conn.close()
-    if row:
-        return row
-    else:
-        return None
+        for symbol in symbols:
+            cursor.execute("SELECT Token FROM angelOne_scrip_data WHERE Symbol = ?", (symbol,))
+            row = cursor.fetchone()
+            if row:
+                tokens.append(row[0])
+    finally:
+        conn.close()
+    return tokens
 
 if __name__ == "__main__":
     # download_csv_from_url()

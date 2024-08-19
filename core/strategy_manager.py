@@ -14,7 +14,7 @@ class StrategyManager:
             'user_email': user_email,
             'thread': None
         }
-        thread = Thread(target=self._run_strategy, args=(strategy_id, strategy, data))
+        thread = Thread(target=self._run_strategy, args=(strategy_id, data))
         thread.start()
         self.strategies[strategy_id]['thread'] = thread
         logger.info(f"Strategy {strategy_id} created and started")
