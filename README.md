@@ -2,9 +2,16 @@
 
 ## Version History
 
-### Version 1.7 (Latest)
+### legs_market_data (Latest)
+- uses mix of market_data api and websocket, as websocket gives issue with large instruments.
+- uses market_data api of angelone to fetch instruments in large numbers. (can't use websocket as continous calling for large number of instruments result in blocking.)
+- uses websocket for few instruments for which ltp is required each second. (can't use market_data api here, as calling it continously per second will result in getting blocked.)
+
+### Version 1.7
 - Most efficient version to date
 - Optimized for handling a large number of instruments
+**Pros**
+- angelone blocks as continous fetching is done to speed up find_new_instrument when conditions match
 
 ### Version 1.6
 - Introduced websocket on port 5001

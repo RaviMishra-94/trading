@@ -214,7 +214,7 @@ function initializeMaxLossTargetTabs() {
     if (maxLossPercentage && maxLossMTM && maxLossInput) {
         [maxLossPercentage, maxLossMTM].forEach(el => {
             el.addEventListener('change', () => {
-                maxLossInput.placeholder = maxLossPercentage.checked ? 'Enter percentage' : 'Enter MTM value';
+                maxLossInput.placeholder = maxLossMTM.checked ? 'Enter MTM value' : 'Enter percentage';
             });
         });
     }
@@ -222,7 +222,7 @@ function initializeMaxLossTargetTabs() {
     if (targetPercentage && targetMTM && targetInput) {
         [targetPercentage, targetMTM].forEach(el => {
             el.addEventListener('change', () => {
-                targetInput.placeholder = targetPercentage.checked ? 'Enter percentage' : 'Enter MTM value';
+                targetInput.placeholder = targetMTM.checked ? 'Enter MTM value' : 'Enter percentage';
             });
         });
     }

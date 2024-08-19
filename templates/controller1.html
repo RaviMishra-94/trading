@@ -92,22 +92,22 @@
             <div class="mb-3">
                 <label class="form-label">Max Loss</label>
                 <div class="btn-group mb-2" role="group">
-                    <input type="radio" class="btn-check" name="maxLossType" id="maxLossPercentage" autocomplete="off" checked>
-                    <label class="btn btn-outline-primary" for="maxLossPercentage">Percentage</label>
-                    <input type="radio" class="btn-check" name="maxLossType" id="maxLossMTM" autocomplete="off">
+                    <input type="radio" class="btn-check" name="maxLossType" id="maxLossMTM" autocomplete="off" checked>
                     <label class="btn btn-outline-primary" for="maxLossMTM">MTM</label>
+                    <input type="radio" class="btn-check" name="maxLossType" id="maxLossPercentage" autocomplete="off">
+                    <label class="btn btn-outline-primary" for="maxLossPercentage">Percentage</label>
                 </div>
-                <input class="form-control" id="maxLoss" name="maxLoss" type="text" placeholder="Enter percentage" required>
+                <input class="form-control" id="maxLoss" name="maxLoss" type="text" placeholder="Enter MTM value" required>
             </div>
             <div class="mb-3">
                 <label class="form-label">Target for the day</label>
                 <div class="btn-group mb-2" role="group">
-                    <input type="radio" class="btn-check" name="targetType" id="targetPercentage" autocomplete="off" checked>
-                    <label class="btn btn-outline-primary" for="targetPercentage">Percentage</label>
-                    <input type="radio" class="btn-check" name="targetType" id="targetMTM" autocomplete="off">
+                    <input type="radio" class="btn-check" name="targetType" id="targetMTM" autocomplete="off" checked>
                     <label class="btn btn-outline-primary" for="targetMTM">MTM</label>
+                    <input type="radio" class="btn-check" name="targetType" id="targetPercentage" autocomplete="off">
+                    <label class="btn btn-outline-primary" for="targetPercentage">Percentage</label>
                 </div>
-                <input class="form-control" id="target" name="target" type="text" placeholder="Enter percentage" required>
+                <input class="form-control" id="target" name="target" type="text" placeholder="Enter MTM value" required>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="exitTime">Exit Time</label>
