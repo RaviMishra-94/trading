@@ -1,6 +1,6 @@
 # strategy.py
 from .market_data.market_data import GetMarketData
-from threading import Event, Thread, Lock
+from threading import Event
 from datetime import datetime, timedelta
 from .common.db_manager import DbManager
 from .xts.xts import XTS, Order

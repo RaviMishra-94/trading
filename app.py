@@ -9,7 +9,6 @@ from flask_socketio import SocketIO
 from bson.objectid import ObjectId
 from urllib.parse import urlencode
 from flask_pymongo import PyMongo
-from datetime import timedelta
 from threading import Thread
 from typing import Set
 import requests
@@ -293,6 +292,24 @@ def emit_strategy_status():
         time.sleep(1)
 
 
+def schedule_database_updates():
+    while True:
+        now = datetime.now()
+        current_time = now.time()
+        update_windows = [
+            (datetime.strptime("09:00", "%H:%M").time(), datetime.strptime("09:20", "%H:%M").time()),
+            (datetime.strptime("15:00", "%H:%M").time(), datetime.strptime("15:20", "%H:%M").time())
+        ]
+        for start, end in update_windows:
+            if start <= current_time <= end:
+                print(f"Running database update at {now}")
+                update_database()
+                time.sleep(21 * 60)
+                break
+        else:
+            time.sleep(300)
+
+
 @socketio.on('connect')
 def handle_connect():
     print("Client connected")
@@ -314,6 +331,9 @@ if __name__ == '__main__':
     websocket_thread = Thread(target=start_websocket_client)
     websocket_thread.start()
 
+    db_update_thread = Thread(target=schedule_database_updates)
+    db_update_thread.start()
+
     try:
         while True:
             pass
@@ -321,4 +341,5 @@ if __name__ == '__main__':
         print("Shutting down...")
         websocket_thread.join()
         flask_thread.join()
+        db_update_thread.join()
 
