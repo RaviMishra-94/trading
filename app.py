@@ -4,6 +4,7 @@ from core.websocket_angelone_FnO.websocket_angelone_FnO import WebsocketLoginMan
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from core.master_scripmaster import update_database
 from core.strategy_manager import StrategyManager
+from datetime import datetime, timedelta
 from flask_socketio import SocketIO
 from bson.objectid import ObjectId
 from urllib.parse import urlencode
@@ -247,7 +248,13 @@ def start_strategy():
         if field not in data:
             return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
 
-    # insert check exittime > entrytime
+    try:
+        entry_time = datetime.strptime(data['entryTime'], "%Y-%m-%dT%H:%M:%S")
+        exit_time = datetime.strptime(data['exitTime'], "%Y-%m-%dT%H:%M:%S")
+        if exit_time <= entry_time:
+            return jsonify({'status': 'error', 'message': 'Exit Time must be greater than Entry Time'}), 400
+    except ValueError:
+        return jsonify({'status': 'error', 'message': 'Invalid time format. Use %Y-%m-%dT%H:%M:%S '}), 400
 
     strategy_id = str(uuid.uuid4())
 
