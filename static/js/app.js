@@ -3,6 +3,41 @@ let isAuthenticated = false;
 let user = null;
 let socket = null;
 let strategies = {};
+let strategyChart = null;
+
+// Function to initialize the bar chart
+function initializeBarChart() {
+    const ctx = document.getElementById('strategyChart');
+    if (!ctx) return;
+
+    strategyChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Total PNL',
+                data: [],
+                backgroundColor: [],
+                borderColor: [],
+                borderWidth: 1
+            }]
+        },
+        options: {
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            },
+            responsive: true,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Strategy Performance'
+                }
+            }
+        }
+    });
+}
 
 // Helper function to load HTML content
 async function loadContent(page) {
@@ -14,6 +49,10 @@ async function loadContent(page) {
         const content = await response.text();
         document.getElementById('content').innerHTML = content;
         initializePageFunctionality();
+        if (page === 'barchart') {
+            initializeBarChart();
+            updateBarChart();
+        }
     } catch (error) {
         console.error("Error loading content:", error);
     }
@@ -75,6 +114,7 @@ function updateStrategyData(data) {
     const { strategy_id, status } = data;
     strategies[strategy_id] = status;
     updateStrategiesTable();
+    updateBarChart();
 }
 
 // Function to create and update the strategies table
