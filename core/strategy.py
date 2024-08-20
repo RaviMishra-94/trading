@@ -353,11 +353,11 @@ class Strategy:
                 print("Both legs opened successfully.")
                 self.cycle_started_event.set()
                 if self.order_data['adjustmentCycle'] == 'Cycle 1':
-                    self.cycle(1)
-                elif self.order_data['adjustmentCycle'] == 'Cycle 2':
-                    self.cycle(2)
-                elif self.order_data['adjustmentCycle'] == 'Cycle 3':
-                    self.cycle(3)
+                    self.cycle1()
+                elif self.order_data['adjustmentCycle'] == 'Direct Cycle 2':
+                    self.direct_cycle2()
+                elif self.order_data['adjustmentCycle'] == 'Direct Cycle 3':
+                    self.direct_cycle3()
             elif status1 is True and status2 is False:
                 self.close_leg(1)
                 print("Error opening leg 2, exiting strategy")
@@ -384,73 +384,85 @@ class Strategy:
         self.strategy_manager.remove_strategy(self.strategy_id)
         logger.info("Strategy cleanup completed")
 
-    # dynamic cycle
-    def cycle(self, no_of_adjustments):
+    def cycle1(self):
         try:
-            print(f"Executing Cycle{no_of_adjustments}")
-            true_count = 0
-            max_true_count = 5 - int(no_of_adjustments)
-
-            while true_count < max_true_count:
-                self.adjustment_count = true_count
-                if self.stop_cycle_flag:
-                    print("Cycle stop detected. Exiting cycle.")
-                    self.cleanup()
-                    return
-
-                if datetime.now() >= self.order_data['exitTime']:
-                    print("Exit time reached. Closing all positions and exiting cycle.")
-                    self.cleanup()
-                    return
-                if self.adjustment_profit_leg():
-                    true_count += 1
-                    print(f"Adjustment successful. True count: {true_count}")
-                    if true_count >= max_true_count:
-                        print(f"Reached {max_true_count} successful adjustments. Moving to loss leg adjustments.")
-                        break
-                    if self.check_target_or_stoploss():
-                        print("Target or stoploss reached. Exiting cycle.")
-                        self.cleanup()
-                        return
-                else:
-                    print("Adjustment not needed or unsuccessful.")
-                try:
-                    self.update_pnl()
-                except Exception as e:
-                    print(f"Error updating pnl: {e}")
-                time.sleep(1)
-            print(f"Profit adjustments complete. Total successful adjustments: {true_count}. Starting loss leg adjustments.")
-
-            while True:
-                if self.stop_cycle_flag:
-                    print("Cycle stop detected. Exiting cycle.")
-                    self.cleanup()
-                    return
-                if datetime.now() >= self.order_data['exitTime']:
-                    print("Exit time reached. Closing all positions and exiting cycle.")
-                    self.cleanup()
-                    return
-                if self.adjustment_loss_leg():
-                    print("Adjustment successful.")
-                    self.adjustment_count += 1
-                    break
-                if self.check_target_or_stoploss():
-                    print("Target or stoploss reached. Exiting cycle.")
-                    self.cleanup()
-                    return
-                else:
-                    print("Adjustment not needed or unsuccessful.")
-                try:
-                    self.update_pnl()
-                except Exception as e:
-                    print(f"Error updating pnl: {e}")
-                time.sleep(1)
-            self.adjustment_count = +1
-            print("Cycle completed. Closing all positions.")
+            if not self.cycling(4):
+                return
+            if not self.cycling(3):
+                return
+            if not self.cycling(2):
+                return
             self.cleanup()
         except Exception as e:
             print(f"Error in cycle: {e}")
             self.cleanup()
+
+    def direct_cycle2(self):
+        try:
+            if not self.cycling(3):
+                return
+            if not self.cycling(2):
+                return
+            self.cleanup()
+        except Exception as e:
+            print(f"Error in cycle: {e}")
+            self.cleanup()
+
+    def direct_cycle3(self):
+        try:
+            if not self.cycling(2):
+                return
+            self.cleanup()
+        except Exception as e:
+            print(f"Error in cycle: {e}")
+            self.cleanup()
+
+    def cycling(self, profit_adjustments):
+        true_count = 0
+        while true_count < profit_adjustments:
+            self.adjustment_count = true_count
+            if self.check_exit_conditions():
+                self.cleanup()
+                return False
+            if self.adjustment_profit_leg():
+                true_count += 1
+                print(f"Profit adjustment successful. True count: {true_count}")
+            else:
+                print("Profit adjustment not needed or unsuccessful.")
+            self.update_pnl_safely()
+            time.sleep(1)
+        print("Profit adjustments complete, starting loss adjustments.")
+        while True:
+            if self.check_exit_conditions():
+                self.cleanup()
+                return False
+            if self.adjustment_loss_leg():
+                print("Loss adjustment successful.")
+                self.adjustment_count += 1
+                break
+            else:
+                print("Loss adjustment not needed or unsuccessful.")
+            self.update_pnl_safely()
+            time.sleep(1)
+        return True
+
+    def check_exit_conditions(self):
+        if self.stop_cycle_flag:
+            print("Cycle stop detected. Exiting cycle.")
+            return True
+        if datetime.now() >= self.order_data['exitTime']:
+            print("Exit time reached. Closing all positions and exiting cycle.")
+            return True
+        if self.check_target_or_stoploss():
+            print("Target or stoploss reached. Exiting cycle.")
+            return True
+        return False
+
+    def update_pnl_safely(self):
+        try:
+            self.update_pnl()
+        except Exception as e:
+            print(f"Error updating pnl: {e}")
 
     def stop_cycle(self):
         """
