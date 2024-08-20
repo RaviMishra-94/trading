@@ -811,20 +811,23 @@ class Strategy:
         print(f"Current P&L - Realized: {self.realized_pnl}, Unrealized: {self.unrealized_pnl}, Total: {self.total_pnl}")
 
     def calculate_unrealized_pnl(self):
-        self.unrealized_pnl = 0
+        # self.unrealized_pnl = 0
+        unrealized_pnl1 = 0
+        unrealized_pnl2 = 0
         try:
             if self.leg1_status == 'open':
                 current_price = self.get_ltp_websocket(self.leg1_data['instrument'])
                 if not current_price:
                     print("LTP not found for leg 1 unrealized PNL")
                 else:
-                    self.unrealized_pnl += (float(self.entryPriceL1) - current_price) * float(self.leg1_data['quantity'])
+                    unrealized_pnl1 = (float(self.entryPriceL1) - current_price) * float(self.leg1_data['quantity'])
             if self.leg2_status == 'open':
                 current_price = self.get_ltp_websocket(self.leg2_data['instrument'])
                 if not current_price:
                     print("LTP not found for leg 1 unrealized PNL")
                 else:
-                    self.unrealized_pnl += (float(self.entryPriceL2) - current_price) * float(self.leg1_data['quantity'])
+                    unrealized_pnl2 = (float(self.entryPriceL2) - current_price) * float(self.leg1_data['quantity'])
+            self.unrealized_pnl = unrealized_pnl1 + unrealized_pnl2
         except Exception as e:
             print(f"unrealized pnl issue: {e}")
 

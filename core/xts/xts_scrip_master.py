@@ -355,37 +355,43 @@ def get_scrip_id_from_symbol(symbol: str, exchange: str) -> str | None:
     else:
         return None
 
-
 def get_scrip_id_from_concisename(concisename: str, exchange: str) -> str | None:
     """
+    Get the ExchangeInstrumentID for a given concise name and exchange.
+
     :param concisename: Concise name of the scrip.
-    :param exchange: Exchange of the scrip - "NSE" or "BSE"
+    :param exchange: Exchange of the scrip - "NSE", "NSEFO", "BSE", or "BSEFO"
+    :return: ExchangeInstrumentID as a string, or None if not found
     """
     conn = sqlite3.connect(_db_filename)
     cursor = conn.cursor()
-    exchangeCode = 'NSEFO'
+
     if re.match(r'^(NSE|NSEFO)$', exchange, re.IGNORECASE):
         exchangeCode = "NSEFO"
     elif re.match(r'^(BSE|BSEFO)$', exchange, re.IGNORECASE):
         exchangeCode = "BSEFO"
+    else:
+        logger.error(f"Invalid exchange: {exchange}")
+        conn.close()
+        return None
 
     try:
         cursor.execute(
-            """SELECT ExchangeInstrumentID
-                     FROM xts_scrip_data_fo
-                     WHERE ExchangeSegment = ? AND ConciseName = ?
-                  """,
-            [exchangeCode, concisename]
+            """SELECT DISTINCT ExchangeInstrumentID
+               FROM xts_scrip_data_fo 
+               WHERE ExchangeSegment = ?
+                 AND (ConciseName LIKE ? OR ConciseName LIKE ?)
+            """,
+            (exchangeCode, f"{concisename}%", f"% {concisename}%")
         )
+        row = cursor.fetchone()
     except Exception as e:
-        logger.log("Error in fetching scrip id from concise name due to: {e}".format(e=e))
+        logger.error(f"Error in fetching scrip id from concise name: {e}")
+        row = None
+    finally:
+        conn.close()
 
-    row = cursor.fetchone()
-    conn.close()
-    if row:
-        return row[0]
-    else:
-        return None
+    return row[0] if row else None
 
 
 def get_scrip_id_from_fullname(fullname: str, exchange: str) -> str | None:
