@@ -274,6 +274,7 @@ class Strategy:
         }
         self.user_email = user_email
         success, message = DbManager.save_frontend_order(
+            self.strategy_id,
             self.order_data,
             self.leg1_data,
             self.leg2_data,
@@ -584,7 +585,8 @@ class Strategy:
             setattr(self, leg_status, 'open')
             self.entry_price.setdefault(leg_data.get('instrument'), {})[leg_entry_price] = leg_data.get('quantity')
             try:
-                success, message = DbManager.save_leg(self.user_email, leg_number, leg_data, "open", leg_entry_price, leg_order_id)
+                success, message = DbManager.save_leg(self.strategy_id, self.user_email, leg_number,
+                                                      leg_data, "open", leg_entry_price, leg_order_id)
                 if not success:
                     print(f"Failed to save opening data of leg{leg_number}: {message}")
             except Exception as e:
@@ -603,7 +605,8 @@ class Strategy:
             self.exit_price.setdefault(leg_data.get('instrument'), {})[leg_exit_price] = leg_data.get('quantity')
             setattr(self, leg_status, 'closed')
             try:
-                success, message = DbManager.save_leg(self.user_email, leg_number, leg_data, "close", leg_exit_price, leg_order_id)
+                success, message = DbManager.save_leg(self.strategy_id, self.user_email, leg_number,
+                                                      leg_data, "close", leg_exit_price, leg_order_id)
                 leg_data.clear()
                 if not success:
                     print(f"Failed to save closing data of leg{leg_number}: {message}")
@@ -812,7 +815,8 @@ class Strategy:
 
     def _save_pnl(self):
         try:
-            success, doc_id = DbManager.save_pnl(self.strategy_id, self.total_pnl, self.unrealized_pnl, self.realized_pnl, self.total_adjustment_count)
+            success, doc_id = DbManager.save_pnl(self.strategy_id, self.total_pnl, self.unrealized_pnl,
+                                                 self.realized_pnl, self.total_adjustment_count, self.user_email)
             if success:
                 print(f"pnl_data saved in {doc_id}")
         except Exception as e:
