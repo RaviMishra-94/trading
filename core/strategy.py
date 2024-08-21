@@ -821,6 +821,7 @@ class Strategy:
     def update_pnl(self):
         self.calculate_unrealized_pnl()
         realized_pnl = self.calculate_realized_pnl()
+        realized_pnl = 0 if realized_pnl is None else realized_pnl
         self.realized_pnl = realized_pnl
         self.total_pnl = realized_pnl + self.unrealized_pnl
         print(f"Current P&L - Realized: {self.realized_pnl}, Unrealized: {self.unrealized_pnl}, Total: {self.total_pnl}")
