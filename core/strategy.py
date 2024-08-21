@@ -49,6 +49,7 @@ class Strategy:
         self.unrealized_pnl = 0
         self.total_pnl = 0
         self.adjustment_count = 0
+        self.total_adjustment_count = 0
         self.ce_prices = {}
         self.pe_prices = {}
         self.ce_instruments = []
@@ -103,6 +104,7 @@ class Strategy:
                 symbol_ltp = market_ltp.get(instrument)
                 print("used market data due to no ltp from ws")
                 return symbol_ltp
+            print("using websocket for ltp")
             return result
         else:
             market_ltp = self.ltp_from_market_data([instrument])
@@ -310,7 +312,7 @@ class Strategy:
                 'lotsL2': self.order_data['lotsL2']
             },
             'total_pnl': self.total_pnl,
-            'adjustment_count': self.adjustment_count,
+            'adjustment_count': self.total_adjustment_count,
             'email': self.user_email,
             'entryPriceL1': self.entryPriceL1,
             'entryPriceL2': self.entryPriceL2,
@@ -424,26 +426,30 @@ class Strategy:
             if self.check_exit_conditions():
                 self.cleanup()
                 return False
-            if self.adjustment_profit_leg():
+            elif self.adjustment_profit_leg():
                 true_count += 1
+                self.total_adjustment_count += 1
                 print(f"Profit adjustment successful. True count: {true_count}")
             else:
                 print("Profit adjustment not needed or unsuccessful.")
             self.update_pnl_safely()
             time.sleep(1)
+        self.adjustment_count = true_count
         print("Profit adjustments complete, starting loss adjustments.")
         while True:
             if self.check_exit_conditions():
                 self.cleanup()
                 return False
-            if self.adjustment_loss_leg():
+            elif self.adjustment_loss_leg():
                 print("Loss adjustment successful.")
                 self.adjustment_count += 1
+                self.total_adjustment_count += 1
                 break
             else:
                 print("Loss adjustment not needed or unsuccessful.")
             self.update_pnl_safely()
             time.sleep(1)
+        print(f"Cycle completed. Adjustments in this cycle: {self.adjustment_count}, Total adjustments: {self.total_adjustment_count}")
         return True
 
     def check_exit_conditions(self):
@@ -576,9 +582,7 @@ class Strategy:
             else:
                 self.entryPriceL2 = leg_entry_price
             setattr(self, leg_status, 'open')
-            self.entry_price = {
-                leg_data.get('instrument'): {leg_entry_price: leg_data.get('quantity')}
-            }
+            self.entry_price.setdefault(leg_data.get('instrument'), {})[leg_entry_price] = leg_data.get('quantity')
             try:
                 success, message = DbManager.save_leg(self.user_email, leg_number, leg_data, "open", leg_entry_price, leg_order_id)
                 if not success:
@@ -596,9 +600,7 @@ class Strategy:
             return None
         leg_order_id, leg_exit_price, status = self.place_order('BUY', **leg_data)
         if status:
-            self.exit_price = {
-                leg_data['instrument']: {leg_exit_price: leg_data['quantity']}
-            }
+            self.exit_price.setdefault(leg_data.get('instrument'), {})[leg_exit_price] = leg_data.get('quantity')
             setattr(self, leg_status, 'closed')
             try:
                 success, message = DbManager.save_leg(self.user_email, leg_number, leg_data, "close", leg_exit_price, leg_order_id)
@@ -810,7 +812,7 @@ class Strategy:
 
     def _save_pnl(self):
         try:
-            success, doc_id = DbManager.save_pnl(self.strategy_id, self.total_pnl, self.unrealized_pnl, self.realized_pnl, self.adjustment_count)
+            success, doc_id = DbManager.save_pnl(self.strategy_id, self.total_pnl, self.unrealized_pnl, self.realized_pnl, self.total_adjustment_count)
             if success:
                 print(f"pnl_data saved in {doc_id}")
         except Exception as e:
@@ -818,8 +820,9 @@ class Strategy:
 
     def update_pnl(self):
         self.calculate_unrealized_pnl()
-        self.calculate_realized_pnl()
-        self.total_pnl = self.realized_pnl + self.unrealized_pnl
+        realized_pnl = self.calculate_realized_pnl()
+        self.realized_pnl = realized_pnl
+        self.total_pnl = realized_pnl + self.unrealized_pnl
         print(f"Current P&L - Realized: {self.realized_pnl}, Unrealized: {self.unrealized_pnl}, Total: {self.total_pnl}")
 
     def calculate_unrealized_pnl(self):
@@ -833,23 +836,43 @@ class Strategy:
                     print("LTP not found for leg 1 unrealized PNL")
                 else:
                     unrealized_pnl1 = (float(self.entryPriceL1) - current_price) * float(self.leg1_data['quantity'])
+                    log1 = {
+                        "timestamp": datetime.now().isoformat(),
+                        "entryPriceL1": self.entryPriceL1,
+                        "current_price": current_price,
+                        "leg1_qty": self.leg1_data['quantity'],
+                        "unrealized_pnl1": unrealized_pnl1
+                    }
+                    logger.info(f"Leg 1 Unrealized PNL Data: {json.dumps(log1)}")
             if self.leg2_status == 'open':
                 current_price = self.get_ltp_websocket(self.leg2_data['instrument'])
                 if not current_price:
                     print("LTP not found for leg 1 unrealized PNL")
                 else:
-                    unrealized_pnl2 = (float(self.entryPriceL2) - current_price) * float(self.leg1_data['quantity'])
+                    unrealized_pnl2 = (float(self.entryPriceL2) - current_price) * float(self.leg2_data['quantity'])
+                    log2 = {
+                        "timestamp": datetime.now().isoformat(),
+                        "entryPriceL2": self.entryPriceL2,
+                        "current_price": current_price,
+                        "leg2_qty": self.leg2_data['quantity'],
+                        "unrealized_pnl2": unrealized_pnl2
+                    }
+                    logger.info(f"Leg 1 Unrealized PNL Data: {json.dumps(log2)}")
             self.unrealized_pnl = unrealized_pnl1 + unrealized_pnl2
         except Exception as e:
             print(f"unrealized pnl issue: {e}")
 
     def calculate_realized_pnl(self):
+        realized_pnl = 0
         try:
             for instrument, entry_data in self.entry_price.items():
                 if instrument in self.exit_price:
-                    entry_price, entry_quantity = next(iter(entry_data.items()))
-                    exit_price, exit_quantity = next(iter(self.exit_price[instrument].items()))
-                    self.realized_pnl += - (float(exit_price) * float(exit_quantity)) + (float(entry_price) * float(entry_quantity))
+                    for entry_price, entry_quantity in entry_data.items():
+                        for exit_price, exit_quantity in self.exit_price[instrument].items():
+                            closed_quantity = min(float(entry_quantity), float(exit_quantity))
+                            realized_pnl += (float(entry_price) - float(exit_price)) * closed_quantity
+                            return realized_pnl
+            print(f"Calculated realized PNL: {self.realized_pnl}")
         except Exception as e:
             print(f"Error calculating realized PNL: {e}")
 
@@ -866,11 +889,11 @@ class Strategy:
             max_loss_value = total_entry_value * (max_loss['value'] / 100)
         else:  # MTM
             max_loss_value = max_loss['value']
-        if self.total_pnl >= target_value:
-            print(f"Target reached: {self.total_pnl}")
+        if self.total_pnl <= -target_value or self.total_pnl >= target_value:
+            logger.info(f"Target reached: Current PNL: {self.total_pnl}, Target: ±{target_value}")
             return True
-        elif self.total_pnl <= -max_loss_value:
-            print(f"Stop loss reached: {self.total_pnl}")
+        elif self.total_pnl <= -max_loss_value or self.total_pnl >= max_loss_value:
+            logger.info(f"Stop loss reached: Current PNL: {self.total_pnl}, Max Loss: ±{max_loss_value}")
             return True
         return False
 

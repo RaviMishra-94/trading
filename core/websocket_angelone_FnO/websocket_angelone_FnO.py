@@ -206,7 +206,7 @@ class AngelWebSocketClient:
                     print(f"could not connect_again{e}")
                 return False
         else:
-            logger.info(f"Already subscribed to {symbols}")
+            # logger.info(f"Already subscribed to {symbols}")
             return True
 
     def unsubscribe(self, symbols: list, exchange: str, mode: int = 1) -> bool:

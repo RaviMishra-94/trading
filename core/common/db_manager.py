@@ -6,6 +6,7 @@ class DbManager:
     db = client['prateek_legs']
     forntend_collection = db['frontend_orders']
     placed_orders_collection = db['placed_orders']
+    pnl_collection = db['pnl']
 
     @classmethod
     def save_frontend_order(cls, order_data, leg1_data, leg2_data, user_email):
@@ -63,7 +64,7 @@ class DbManager:
         }
 
         try:
-            result = cls.placed_orders_collection.insert_one(leg_document)
+            result = cls.pnl_collection.insert_one(leg_document)
             return True, str(result.inserted_id)
         except Exception as e:
             return False, f"Error saving leg: {str(e)}"
