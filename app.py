@@ -2,10 +2,10 @@
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory, flash
 from core.websocket_angelone_FnO.websocket_angelone_FnO import WebsocketLoginManager, AngelWebSocketClient
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
+from flask_socketio import SocketIO, join_room, leave_room
 from core.master_scripmaster import update_database
 from core.strategy_manager import StrategyManager
 from datetime import datetime, timedelta
-from flask_socketio import SocketIO
 from bson.objectid import ObjectId
 from urllib.parse import urlencode
 from flask_pymongo import PyMongo
@@ -283,14 +283,14 @@ def emit_strategy_status():
         try:
             for strategy_id, strategy in strategy_manager.strategies.items():
                 status = strategy['strategy'].get_status()
+                user_email = strategy['user_email']  # Assuming you store user email with each strategy
                 socketio.emit('strategy_update', {
                     'strategy_id': strategy_id,
                     'status': status
-                })
+                }, to=user_email)
         except Exception as e:
             print(f"Error in emit_strategy_status: {str(e)}")
         time.sleep(1)
-
 
 def schedule_database_updates():
     while True:
@@ -309,14 +309,24 @@ def schedule_database_updates():
         else:
             time.sleep(300)
 
+@app.route('/api/pnl-data')
+@login_required
+def get_pnl_data():
+    pnl_data = list(mongo.db.pnl_chart_data.find({}, {'_id': 0, 'date': 1, 'realized_pnl': 1}).sort('date', 1))
+    return jsonify(pnl_data)
 
-@socketio.on('connect')
 def handle_connect():
-    print("Client connected")
+    if current_user.is_authenticated:
+        join_room(current_user.email)
+        print(f"User {current_user.email} connected and joined room")
+    else:
+        return False
 
 @socketio.on('disconnect')
 def handle_disconnect():
-    print("Client disconnected")
+    if current_user.is_authenticated:
+        leave_room(current_user.email)
+        print(f"User {current_user.email} disconnected and left room")
 
 def start_websocket_client():
     websocket_client.connect()

@@ -368,16 +368,24 @@
     #         print(f"LTP for {instrument}: {price}")
     # else:
     #     print("Failed to get LTP")
+#
+# from core.market_data.market_data import GetMarketData
+# from core.strategy import find_new_instruments
+# # strat = Strategy(websocket_client=None, strategy_manager=None, strategy_id=None)
+# market_data = GetMarketData()
+#
+#
+# instruments = find_new_instruments("BANKNIFTY21AUG2448800PE")
+# ce_instruments = [instrument for instrument in instruments if 'CE' in instrument]
+# pe_instruments = [instrument for instrument in instruments if 'PE' in instrument]
+#
+# results = market_data.live_data_full_symbol_dict(ce_instruments, 'NFO')
+# print(results)
+from core.pnl.pnl import Pnl
 
-from core.market_data.market_data import GetMarketData
-from core.strategy import find_new_instruments
-# strat = Strategy(websocket_client=None, strategy_manager=None, strategy_id=None)
-market_data = GetMarketData()
+pnl_calculator = Pnl()
+daily_pnl = pnl_calculator.update_pnl()
 
-
-instruments = find_new_instruments("BANKNIFTY21AUG2448800PE")
-ce_instruments = [instrument for instrument in instruments if 'CE' in instrument]
-pe_instruments = [instrument for instrument in instruments if 'PE' in instrument]
-
-results = market_data.live_data_full_symbol_dict(ce_instruments, 'NFO')
-print(results)
+# Print daily PnL
+for date, pnl in daily_pnl.items():
+    print(f"Date: {date}, PnL: {pnl}")

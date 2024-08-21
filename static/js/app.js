@@ -15,7 +15,7 @@ function initializeBarChart() {
         data: {
             labels: [],
             datasets: [{
-                label: 'Total PNL',
+                label: 'Realized PNL',
                 data: [],
                 backgroundColor: [],
                 borderColor: [],
@@ -25,18 +25,56 @@ function initializeBarChart() {
         options: {
             scales: {
                 y: {
-                    beginAtZero: true
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Realized PNL'
+                    }
                 }
             },
             responsive: true,
             plugins: {
                 title: {
                     display: true,
-                    text: 'Strategy Performance'
+                    text: 'Daily PNL Performance'
                 }
             }
         }
     });
+}
+
+// Function to update the bar chart
+async function updateBarChart() {
+    if (!strategyChart) {
+        console.error('Chart not initialized');
+        return;
+    }
+
+    try {
+        // Fetch PnL data from the server
+        const response = await fetch('/api/pnl-data');
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const pnlData = await response.json();
+
+        // Process the data
+        const labels = pnlData.map(item => item.date);
+        const data = pnlData.map(item => item.realized_pnl);
+        const backgroundColors = data.map(value => value >= 0 ? 'rgba(75, 192, 192, 0.6)' : 'rgba(255, 99, 132, 0.6)');
+        const borderColors = data.map(value => value >= 0 ? 'rgba(75, 192, 192, 1)' : 'rgba(255, 99, 132, 1)');
+
+        // Update chart data
+        strategyChart.data.labels = labels;
+        strategyChart.data.datasets[0].data = data;
+        strategyChart.data.datasets[0].backgroundColor = backgroundColors;
+        strategyChart.data.datasets[0].borderColor = borderColors;
+
+        // Refresh the chart
+        strategyChart.update();
+    } catch (error) {
+        console.error('Error updating bar chart:', error);
+    }
 }
 
 // Helper function to load HTML content
@@ -78,35 +116,28 @@ async function checkAuth() {
 
 // Initialize socket connection
 function initializeSocket() {
-    if (typeof io === 'undefined') {
-        console.error('Socket.IO is not loaded. Make sure you have included the Socket.IO client library.');
-        return;
-    }
-
-    if (!socket) {
-        try {
-            socket = io();
-            
-            socket.on('connect', () => {
-                console.log('Connected to server');
-            });
-
-            socket.on('strategy_update', (data) => {
-                console.log('Received strategy update:', data);  
-                updateStrategyData(data);
-            });
-
-            socket.on('disconnect', () => {
-                console.log('Disconnected from server');  
-            });
-
-            socket.on('error', (error) => {
-                console.error('Socket.IO Error:', error); 
-            });
-        } catch (error) {
-            console.error('Error initializing socket:', error);
+    socket = io({
+        auth: {
+            token: currentUserEmail
         }
-    }
+    });
+
+    socket.on('connect', () => {
+        console.log('Connected to server');
+    });
+
+    socket.on('strategy_update', (data) => {
+        console.log('Received strategy update:', data);
+        updateStrategyData(data);
+    });
+
+    socket.on('disconnect', () => {
+        console.log('Disconnected from server');
+    });
+
+    socket.on('error', (error) => {
+        console.error('Socket.IO Error:', error);
+    });
 }
 
 function updateStrategyData(data) {
@@ -119,7 +150,7 @@ function updateStrategyData(data) {
 
 // Function to create and update the strategies table
 function updateStrategiesTable() {
-    console.log('Updating strategies table'); 
+    console.log('Updating strategies table');
     const table = document.getElementById('strategiesTable');
     if (!table) return;
 
@@ -172,7 +203,6 @@ function updateStrategiesTable() {
     table.appendChild(tbody);
 }
 
-
 // Initialize page-specific functionality
 function initializePageFunctionality() {
     initializeInstrumentSearch();
@@ -180,6 +210,10 @@ function initializePageFunctionality() {
     initializeFormSubmission();
     initializeStrategyActions();
     updateStrategiesTable();  // Initial table creation
+    if (document.getElementById('strategyChart')) {
+        initializeBarChart();
+        updateBarChart();
+    }
 }
 
 // Initialize instrument search
@@ -302,6 +336,7 @@ function initializeFormSubmission() {
 
             // Restructure the data
             const data = {
+                useremail: currentUserEmail,
                 entryTime: rawData.entryTime,
                 leg1: {
                     instrument: rawData.instrument1,
@@ -354,7 +389,6 @@ function initializeFormSubmission() {
     }
 }
 
-
 // function to handle strategy actions
 async function handleStrategyAction(action, strategyId) {
     let url;
@@ -395,7 +429,7 @@ async function handleStrategyAction(action, strategyId) {
         });
         const result = await response.json();
         console.log('Server response:', result);
-        
+
         if (response.ok) {
             alert(`Action ${action} performed successfully for strategy ${strategyId}`);
             if (action === 'close-position') {
