@@ -111,8 +111,10 @@ class AngelWebSocketClient:
         self.subscribed_instruments.clear()
         logger.error(f"WebSocket error: {error}")
         try:
-            self.connect_again()
+            logger.info(f"starting to restart websocket on_error:{error}")
+            self.connect_again('on_error')
             time.sleep(2)
+            logger.info(f"finished to restart websocket on_error:{error}")
         except Exception as e:
             print(f"could not connect_again{e}")
 
@@ -128,19 +130,40 @@ class AngelWebSocketClient:
         if self.sws:
             self.sws.close_connection()
         logger.info("AngelWebSocketClient disconnected")
+        self.latest_prices.clear()
+        self.subscribed_instruments.clear()
+        try:
+            logger.info("starting to restart websocket due to disconnect")
+            self.connect_again('disconnect')
+            time.sleep(2)
+            logger.info("finished to restart websocket due to disconnect")
+        except Exception as e:
+            print(f"could not connect_again{e}")
 
     def on_data(self, wsapp, message):
+        # print(message)
+        # message = None
         try:
+            if message is None or message == "":
+                self.latest_prices.clear()
+                self.subscribed_instruments.clear()
+                try:
+                    logger.info("starting to restart websocket in on_data due to message = None")
+                    self.connect_again('on_data')
+                    time.sleep(2)
+                    logger.info("finished to restart websocket in on_data due to message = None")
+                except Exception as e:
+                    print(f"could not connect_again{e}")
             data = json.loads(message) if isinstance(message, str) else message
             transformed_data = transform_market_data(data)
             self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
             # logger.debug(f"Raw message received: {message}")
-            # logger.debug(f"Transformed data: {transformed_data}")
+            logger.debug(f"Transformed data: {transformed_data}")
         except Exception as e:
             logger.error(f"Error processing message: {str(e)}")
 
-    def connect_again(self):
-        logger.info("Attempting to re-login and reconnect...")
+    def connect_again(self, called_by):
+        logger.info(f"Attempting to re-login and reconnect...called by:{called_by}")
         self.login_manager.login()
         self.api_key = self.login_manager.apiKey
         self.client_code = self.login_manager.client_code
@@ -152,6 +175,7 @@ class AngelWebSocketClient:
         self.subscribed_instruments.clear()
         self.setup_websocket()
         self.connect()
+        logger.info(f"Finished re-login and reconnect. called_by:{called_by}")
         time.sleep(2)
 
     def get_latest_price(self):
@@ -193,14 +217,17 @@ class AngelWebSocketClient:
                     return False
                 token_list = [{"exchangeType": exchange_type, "tokens": token}]
                 self.sws.subscribe(correlation_id, mode, token_list)
-                # logger.info(f"Successfully subscribed to {symbols} on {exchange} with mode {mode}")
+                logger.info(f"Successfully subscribed to {symbols} on {exchange} with mode {mode}")
                 self.subscribed_instruments.update(symbols)
                 return True
             except Exception as e:
                 logger.error(f"Error subscribing to {symbols}: {str(e)}")
+                self.latest_prices.clear()
+                self.subscribed_instruments.clear()
                 self.market_data_fetcher(symbols, exchange)
                 try:
-                    self.connect_again()
+                    logger.info(f"starting to restart websocket in subscribe:{str(e)}")
+                    self.connect_again('subsribe')
                     time.sleep(2)
                 except Exception as e:
                     print(f"could not connect_again{e}")
