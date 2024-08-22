@@ -2,6 +2,7 @@
 # from core.websocket_angelone_FnO.websocket_angelone_FnO import get_token_from_symbol_FnO
 # import json
 # from datetime import datetime, timedelta
+import time
 
 # data_fetcher = Strategy3()
 
@@ -381,11 +382,32 @@
 #
 # results = market_data.live_data_full_symbol_dict(ce_instruments, 'NFO')
 # print(results)
-from core.pnl.pnl import Pnl
+# from core.pnl.pnl import Pnl
+#
+# pnl_calculator = Pnl()
+# daily_pnl = pnl_calculator.update_pnl()
+#
+# # Print daily PnL
+# for date, pnl in daily_pnl.items():
+#     print(f"Date: {date}, PnL: {pnl}")
 
-pnl_calculator = Pnl()
-daily_pnl = pnl_calculator.update_pnl()
+from core.websocket_angelone_FnO.websocket_angelone_FnO import AngelWebSocketClient, WebsocketLoginManager
 
-# Print daily PnL
-for date, pnl in daily_pnl.items():
-    print(f"Date: {date}, PnL: {pnl}")
+man = WebsocketLoginManager()
+angel = AngelWebSocketClient(man)
+
+
+success = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
+time.sleep(1)
+success2 = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
+success3 = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
+time.sleep(1)
+success4 = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
+
+
+if success:
+    result = angel.get_ltp_ws('BANKNIFTY28AUG2449000PE')
+    print(result)
+if success2:
+    result2 = angel.get_ltp_ws('BANKNIFTY28AUG2449000PE')
+    print(result2)
