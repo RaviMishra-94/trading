@@ -255,6 +255,13 @@ def start_strategy():
     except ValueError:
         return jsonify({'status': 'error', 'message': 'Invalid time format. Use %Y-%m-%dT%H:%M:%S '}), 400
 
+    leg1 = data['leg1']['instrument']
+    leg2 = data['leg2']['instrument']
+
+    if ('PE' in leg1 and 'PE' in leg2) or ('CE' in leg1 and 'CE' in leg2):
+        return jsonify(
+            {'status': 'error', 'message': 'Both legs cannot be puts or calls. One must be PE and the other CE'}), 400
+
     strategy_id = str(uuid.uuid4())
 
     cycle_started = strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
@@ -278,16 +285,29 @@ def stop_strategy():
     return jsonify({'success': success})
 
 
+# def emit_strategy_status():
+#     while True:
+#         try:
+#             for strategy_id, strategy in strategy_manager.strategies.items():
+#                 status = strategy['strategy'].get_status()
+#                 user_email = strategy['user_email']
+#                 socketio.emit('strategy_update', {
+#                     'strategy_id': strategy_id,
+#                     'status': status
+#                 }, to=user_email)
+#         except Exception as e:
+#             print(f"Error in emit_strategy_status: {str(e)}")
+#         time.sleep(1)
+
 def emit_strategy_status():
     while True:
         try:
             for strategy_id, strategy in strategy_manager.strategies.items():
                 status = strategy['strategy'].get_status()
-                user_email = strategy['user_email']  # Assuming you store user email with each strategy
                 socketio.emit('strategy_update', {
                     'strategy_id': strategy_id,
                     'status': status
-                }, to=user_email)
+                })
         except Exception as e:
             print(f"Error in emit_strategy_status: {str(e)}")
         time.sleep(1)
@@ -315,18 +335,13 @@ def get_pnl_data():
     pnl_data = list(mongo.db.pnl_chart_data.find({}, {'_id': 0, 'date': 1, 'realized_pnl': 1}).sort('date', 1))
     return jsonify(pnl_data)
 
+@socketio.on('connect')
 def handle_connect():
-    if current_user.is_authenticated:
-        join_room(current_user.email)
-        print(f"User {current_user.email} connected and joined room")
-    else:
-        return False
+    print("Client connected")
 
 @socketio.on('disconnect')
 def handle_disconnect():
-    if current_user.is_authenticated:
-        leave_room(current_user.email)
-        print(f"User {current_user.email} disconnected and left room")
+    print("Client disconnected")
 
 def start_websocket_client():
     websocket_client.connect()
