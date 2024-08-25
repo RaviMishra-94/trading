@@ -391,23 +391,30 @@ import time
 # for date, pnl in daily_pnl.items():
 #     print(f"Date: {date}, PnL: {pnl}")
 
-from core.websocket_angelone_FnO.websocket_angelone_FnO import AngelWebSocketClient, WebsocketLoginManager
+# from core.websocket_angelone_FnO.websocket_angelone_FnO import AngelWebSocketClient, WebsocketLoginManager
+#
+# man = WebsocketLoginManager()
+# angel = AngelWebSocketClient(man)
+#
+#
+# success = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
+# time.sleep(1)
+# success2 = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
+# success3 = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
+# time.sleep(1)
+# success4 = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
+#
+#
+# if success:
+#     result = angel.get_ltp_ws('BANKNIFTY28AUG2449000PE')
+#     print(result)
+# if success2:
+#     result2 = angel.get_ltp_ws('BANKNIFTY28AUG2449000PE')
+#     print(result2)
 
-man = WebsocketLoginManager()
-angel = AngelWebSocketClient(man)
+from core.comms.bot.bot1 import AlertBot
 
+alert = AlertBot()
+message = "Hello"
 
-success = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
-time.sleep(1)
-success2 = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
-success3 = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
-time.sleep(1)
-success4 = angel.subscribe(['BANKNIFTY28AUG2449000PE'], 'NFO')
-
-
-if success:
-    result = angel.get_ltp_ws('BANKNIFTY28AUG2449000PE')
-    print(result)
-if success2:
-    result2 = angel.get_ltp_ws('BANKNIFTY28AUG2449000PE')
-    print(result2)
+alert.send_message(message)

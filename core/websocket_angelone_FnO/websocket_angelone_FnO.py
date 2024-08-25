@@ -1,16 +1,16 @@
 # websocket_angelone_FnO.py
+from SmartApi.smartWebSocketV2 import SmartWebSocketV2
+from core.market_data.market_data import GetMarketData
+from SmartApi.smartConnect import SmartConnect
+from core.comms.bot.bot1 import AlertBot
+from datetime import datetime, timezone
+from logzero import logger
+from typing import List
 import sqlite3
-import os
+import pyotp
 import time
 import json
-import pyotp
-from typing import List
-from SmartApi.smartWebSocketV2 import SmartWebSocketV2
-from SmartApi.smartConnect import SmartConnect
-from logzero import logger
-from datetime import datetime, timezone
-from core.market_data.market_data import GetMarketData
-
+import os
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, '..', 'scrip_master.db')
@@ -83,11 +83,13 @@ class AngelWebSocketClient:
         self.client_code = login_manager.client_code
         self.auth_token = login_manager.auth_token
         self.feed_token = login_manager.feed_token
+        self.telegram = AlertBot()
         self.sws = None
         self.is_running = False
         self.latest_prices = {}
         self.subscribed_instruments = set()
         self.market_data = GetMarketData()
+        self.last_telegram_message_time = 0
         self.setup_websocket()
 
     def setup_websocket(self):
@@ -110,6 +112,7 @@ class AngelWebSocketClient:
         self.latest_prices.clear()
         self.subscribed_instruments.clear()
         logger.error(f"WebSocket error: {error}")
+        self.telegram_msg(str(error))
         try:
             logger.info(f"starting to restart websocket on_error:{error}")
             self.connect_again('on_error')
@@ -224,6 +227,7 @@ class AngelWebSocketClient:
                 logger.error(f"Error subscribing to {symbols}: {str(e)}")
                 self.latest_prices.clear()
                 self.subscribed_instruments.clear()
+                self.telegram_msg(str(e))
                 self.market_data_fetcher(symbols, exchange)
                 try:
                     logger.info(f"starting to restart websocket in subscribe:{str(e)}")
@@ -235,6 +239,18 @@ class AngelWebSocketClient:
         else:
             # logger.info(f"Already subscribed to {symbols}")
             return True
+
+    def telegram_msg(self, message):
+        current_time = time.time()
+        if current_time - self.last_telegram_message_time >= 60:
+            try:
+                self.telegram.send_message(message)
+                self.last_telegram_message_time = current_time
+                logger.info(f"telegram message sent: {message}")
+            except Exception as error:
+                logger.error(f"Error in sending telegram message: {error}")
+        else:
+            logger.info(f"Telegram message rate-limited. Skipping this message.{message}")
 
     def unsubscribe(self, symbols: list, exchange: str, mode: int = 1) -> bool:
         if not self.sws:
