@@ -415,6 +415,6 @@ import time
 from core.comms.bot.bot1 import AlertBot
 
 alert = AlertBot()
-message = "Hello"
+message = "Hello\n Bye"
 
 alert.send_message(message)

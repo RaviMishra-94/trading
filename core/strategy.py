@@ -1,9 +1,10 @@
 # strategy.py
 from .market_data.market_data import GetMarketData
-from threading import Event
+from core.comms.bot.bot1 import AlertBot
 from datetime import datetime, timedelta
 from .common.db_manager import DbManager
 from .xts.xts import XTS, Order
+from threading import Event
 from logzero import logger
 from typing import Set
 import sqlite3
@@ -19,6 +20,7 @@ class Strategy:
     def __init__(self, websocket_client, strategy_manager, strategy_id):
         self.websocket_client = websocket_client
         self.market_data = GetMarketData()
+        self.telegram = AlertBot()
         self.strategy_manager = strategy_manager
         self.strategy_id = strategy_id
         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -327,6 +329,13 @@ class Strategy:
         match = re.match(r"^[A-Za-z]+", instrument)
         match = match.group(0) if match else ""
         return match
+
+    def telegram_message(self, message):
+        try:
+            self.telegram.send_message(message)
+            logger.info(f"telegram message sent: {message}")
+        except Exception as error:
+            logger.error(f"Error in sending telegram message: {error}")
 
     def start(self, data):
         try:
@@ -719,6 +728,9 @@ class Strategy:
                 status = self.open_new_leg()
                 if status is False:
                     logger.info(f"closed leg2: {leg_to_close}, but unable to open new leg:{new_leg_instrument}")
+                else:
+                    adjustment_message = f"Total Adjustments Count:{self.total_adjustment_count}\nProfit Adjustment: Closed Leg 2 ({leg_to_close}) and opened new Leg 2 ({new_leg_instrument})"
+                    self.telegram_message(adjustment_message)
                 self._save_pnl()
                 return True
 
@@ -746,6 +758,9 @@ class Strategy:
                 status = self.open_new_leg()
                 if status is False:
                     logger.info(f"closed leg1: {leg_to_close}, but unable to open new leg:{new_leg_instrument}")
+                else:
+                    adjustment_message = f"Total Adjustments Count:{self.total_adjustment_count}\nProfit Adjustment: Closed Leg 1 ({leg_to_close}) and opened new Leg 1 ({new_leg_instrument})"
+                    self.telegram_message(adjustment_message)
                 self._save_pnl()
                 return True
         return False
@@ -781,7 +796,10 @@ class Strategy:
                 }
                 status = self.open_new_leg()
                 if status is False:
-                    logger.info(f"closed leg1: {leg_to_close}, but unable to open new leg:{new_leg_instrument}")
+                    logger.info(f"Total Adjustments Count:{self.total_adjustment_count}\nclosed leg1: {leg_to_close}, but unable to open new leg:{new_leg_instrument}")
+                else:
+                    adjustment_message = f"Loss Adjustment: Closed Leg 1 ({leg_to_close}) and opened new Leg 1 ({new_leg_instrument})"
+                    self.telegram_message(adjustment_message)
                 self._save_pnl()
                 return True
 
@@ -809,6 +827,9 @@ class Strategy:
                 status = self.open_new_leg()
                 if status is False:
                     logger.info(f"closed leg2: {leg_to_close}, but unable to open new leg:{new_leg_instrument}")
+                else:
+                    adjustment_message = f"Total Adjustments Count:{self.total_adjustment_count}\nLoss Adjustment: Closed Leg 2 ({leg_to_close}) and opened new Leg 2 ({new_leg_instrument})"
+                    self.telegram_message(adjustment_message)
                 self._save_pnl()
                 return True
         return False
