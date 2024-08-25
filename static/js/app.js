@@ -36,31 +36,77 @@ function initializeBarChart() {
             plugins: {
                 title: {
                     display: true,
-                    text: 'Daily PNL Performance'
+                    text: 'Strategy PNL Performance'
                 }
             }
         }
     });
 }
 
-// Function to update the bar chart
-async function updateBarChart() {
-    if (!strategyChart) {
-        console.error('Chart not initialized');
-        return;
-    }
-
+async function initializePNLData() {
     try {
-        // Fetch PnL data from the server
         const response = await fetch('/api/pnl-data');
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
         const pnlData = await response.json();
 
+        // Extract unique dates
+        const availableDates = [...new Set(pnlData.map(item => {
+            const date = new Date(item.strategy_date);
+            return date.toISOString().split('T')[0];
+        }))];
+
+        // Sort dates in descending order
+        availableDates.sort((a, b) => new Date(b) - new Date(a));
+
+        // Populate the date dropdown
+        const dateSelect = document.getElementById('dateSelect');
+        availableDates.forEach(date => {
+            const option = document.createElement('option');
+            option.value = date;
+            option.textContent = date;
+            dateSelect.appendChild(option);
+        });
+
+        // Add event listener to the date select
+        dateSelect.addEventListener('change', function() {
+            updateBarChart(this.value);
+        });
+
+        // Update the chart with the first available date
+        if (availableDates.length > 0) {
+            dateSelect.value = availableDates[0];
+            updateBarChart(availableDates[0]);
+        }
+    } catch (error) {
+        console.error('Error fetching PNL data:', error);
+    }
+}
+
+// Function to update the bar chart
+async function updateBarChart(selectedDate) {
+    if (!strategyChart) {
+        console.error('Chart not initialized');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/pnl-data');
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const pnlData = await response.json();
+
+        // Filter data for the selected date
+        const filteredData = pnlData.filter(item => {
+            const itemDate = new Date(item.strategy_date);
+            return itemDate.toISOString().split('T')[0] === selectedDate;
+        });
+
         // Process the data
-        const labels = pnlData.map(item => item.date);
-        const data = pnlData.map(item => item.realized_pnl);
+        const labels = filteredData.map(item => item.strategy_id);
+        const data = filteredData.map(item => item.realized_pnl);
         const backgroundColors = data.map(value => value >= 0 ? 'rgba(75, 192, 192, 0.6)' : 'rgba(255, 99, 132, 0.6)');
         const borderColors = data.map(value => value >= 0 ? 'rgba(75, 192, 192, 1)' : 'rgba(255, 99, 132, 1)');
 
@@ -69,6 +115,9 @@ async function updateBarChart() {
         strategyChart.data.datasets[0].data = data;
         strategyChart.data.datasets[0].backgroundColor = backgroundColors;
         strategyChart.data.datasets[0].borderColor = borderColors;
+
+        // Update chart title
+        strategyChart.options.plugins.title.text = `Strategy PNL Performance for ${selectedDate}`;
 
         // Refresh the chart
         strategyChart.update();
@@ -87,10 +136,6 @@ async function loadContent(page) {
         const content = await response.text();
         document.getElementById('content').innerHTML = content;
         initializePageFunctionality();
-        if (page === 'barchart') {
-            initializeBarChart();
-            updateBarChart();
-        }
     } catch (error) {
         console.error("Error loading content:", error);
     }
@@ -212,7 +257,7 @@ function initializePageFunctionality() {
     updateStrategiesTable();  // Initial table creation
     if (document.getElementById('strategyChart')) {
         initializeBarChart();
-        updateBarChart();
+        initializePNLData();
     }
 }
 
@@ -301,7 +346,6 @@ function initializeMaxLossTargetTabs() {
         });
     }
 }
-
 // Initialize form submission
 function initializeFormSubmission() {
     const form = document.getElementById('controllerForm');

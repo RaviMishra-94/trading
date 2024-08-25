@@ -2,14 +2,15 @@
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory, flash
 from core.websocket_angelone_FnO.websocket_angelone_FnO import WebsocketLoginManager, AngelWebSocketClient
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
-from flask_socketio import SocketIO, join_room, leave_room
 from core.master_scripmaster import update_database
 from core.strategy_manager import StrategyManager
 from datetime import datetime, timedelta
+from flask_socketio import SocketIO
 from bson.objectid import ObjectId
 from urllib.parse import urlencode
 from flask_pymongo import PyMongo
 from threading import Thread
+from core.pnl.pnl import Pnl
 from typing import Set
 import requests
 import sqlite3
@@ -332,7 +333,12 @@ def schedule_database_updates():
 @app.route('/api/pnl-data')
 @login_required
 def get_pnl_data():
-    pnl_data = list(mongo.db.pnl_chart_data.find({}, {'_id': 0, 'date': 1, 'realized_pnl': 1}).sort('date', 1))
+    Pnl().update_pnl()
+    pnl_data = list(mongo.db.pnl_chart_data.find({},
+                                                 {'_id': 0, 'strategy_date': 1, 'realized_pnl': 1,
+                                                  'strategy_id': 1}).sort('strategy_date', -1))
+    for item in pnl_data:
+        item['strategy_date'] = item['strategy_date'].isoformat()
     return jsonify(pnl_data)
 
 @socketio.on('connect')
