@@ -1,6 +1,6 @@
 # strategy.py
 from .market_data.market_data import GetMarketData
-from core.comms.bot.bot1 import AlertBot
+from core.comms.telegram.telegram import AlertBot
 from datetime import datetime, timedelta
 from .common.db_manager import DbManager
 from .xts.xts import XTS, Order

@@ -2,7 +2,7 @@
 from SmartApi.smartWebSocketV2 import SmartWebSocketV2
 from core.market_data.market_data import GetMarketData
 from SmartApi.smartConnect import SmartConnect
-from core.comms.bot.bot1 import AlertBot
+from core.comms.telegram.telegram import AlertBot
 from datetime import datetime, timezone
 from logzero import logger
 from typing import List
