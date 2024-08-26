@@ -412,9 +412,9 @@ import time
 #     result2 = angel.get_ltp_ws('BANKNIFTY28AUG2449000PE')
 #     print(result2)
 
-from core.comms.bot.bot1 import AlertBot
+from core.comms.telegram.telegram import AlertBot
 
 alert = AlertBot()
-message = "Hello\n Bye"
+message = "Hello,\nTest Message"
 
 alert.send_message(message)
