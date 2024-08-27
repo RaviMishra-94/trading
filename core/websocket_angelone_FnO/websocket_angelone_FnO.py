@@ -4,6 +4,7 @@ from core.market_data.market_data import GetMarketData
 from SmartApi.smartConnect import SmartConnect
 from core.comms.telegram.telegram import AlertBot
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from logzero import logger
 from typing import List
 import sqlite3
@@ -90,6 +91,7 @@ class AngelWebSocketClient:
         self.subscribed_instruments = set()
         self.market_data = GetMarketData()
         self.last_telegram_message_time = 0
+        self.last_reset_date = None
         self.setup_websocket()
 
     def setup_websocket(self):
@@ -193,6 +195,17 @@ class AngelWebSocketClient:
         dict_prices = self.market_data.live_data_full_symbol_dict(symbols, exchange)
         self.latest_prices = dict_prices
 
+    def check_and_reset_subscriptions(self):
+        ist = ZoneInfo("Asia/Kolkata")
+        now = datetime.now(ist)
+        reset_time = now.replace(hour=9, minute=16, second=0, microsecond=0)
+
+        if self.last_reset_date is None or now.date() > self.last_reset_date:
+            if now.time() >= reset_time.time():
+                self.subscribed_instruments.clear()
+                self.last_reset_date = now.date()
+                logger.info(f"Cleared subscribed_instruments at {now}")
+
     def subscribe(self, symbols: list, exchange: str, mode: int = 1) -> bool:
         """
         :param symbols: in format of angelone scripmaster
@@ -209,6 +222,7 @@ class AngelWebSocketClient:
             logger.info("WebSocket not connected. Connecting now...")
             self.connect()
             time.sleep(2)
+        self.check_and_reset_subscriptions()
         missing_instruments = [i for i in symbols if i not in self.subscribed_instruments]
         if missing_instruments:
             try:
