@@ -4,6 +4,7 @@ let user = null;
 let socket = null;
 let strategies = {};
 let strategyChart = null;
+let pnlData = null;
 
 // Function to initialize the bar chart
 function initializeBarChart() {
@@ -43,87 +44,89 @@ function initializeBarChart() {
     });
 }
 
-async function initializePNLData() {
+async function fetchPNLData() {
     try {
         const response = await fetch('/api/pnl-data');
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
-        const pnlData = await response.json();
-
-        // Extract unique dates
-        const availableDates = [...new Set(pnlData.map(item => {
-            const date = new Date(item.strategy_date);
-            return date.toISOString().split('T')[0];
-        }))];
-
-        // Sort dates in descending order
-        availableDates.sort((a, b) => new Date(b) - new Date(a));
-
-        // Populate the date dropdown
-        const dateSelect = document.getElementById('dateSelect');
-        availableDates.forEach(date => {
-            const option = document.createElement('option');
-            option.value = date;
-            option.textContent = date;
-            dateSelect.appendChild(option);
-        });
-
-        // Add event listener to the date select
-        dateSelect.addEventListener('change', function() {
-            updateBarChart(this.value);
-        });
-
-        // Update the chart with the first available date
-        if (availableDates.length > 0) {
-            dateSelect.value = availableDates[0];
-            updateBarChart(availableDates[0]);
-        }
+        pnlData = await response.json();
+        return pnlData;
     } catch (error) {
         console.error('Error fetching PNL data:', error);
+        return null;
+    }
+}
+
+async function initializePNLData() {
+    if (!pnlData) {
+        pnlData = await fetchPNLData();
+        if (!pnlData) return;
+    }
+
+    // Extract unique dates
+    const availableDates = [...new Set(pnlData.map(item => {
+        const date = new Date(item.strategy_date);
+        return date.toISOString().split('T')[0];
+    }))];
+
+    // Sort dates in descending order
+    availableDates.sort((a, b) => new Date(b) - new Date(a));
+
+    // Populate the date dropdown
+    const dateSelect = document.getElementById('dateSelect');
+    dateSelect.innerHTML = '<option value="">Select Date</option>';
+    availableDates.forEach(date => {
+        const option = document.createElement('option');
+        option.value = date;
+        option.textContent = date;
+        dateSelect.appendChild(option);
+    });
+
+    // Add event listener to the date select
+    dateSelect.addEventListener('change', function() {
+        if (this.value) {
+            updateBarChart(this.value);
+        }
+    });
+
+    // Update the chart with the first available date
+    if (availableDates.length > 0) {
+        dateSelect.value = availableDates[0];
+        updateBarChart(availableDates[0]);
     }
 }
 
 // Function to update the bar chart
-async function updateBarChart(selectedDate) {
-    if (!strategyChart) {
-        console.error('Chart not initialized');
+function updateBarChart(selectedDate) {
+    if (!strategyChart || !pnlData) {
+        console.error('Chart or PNL data not initialized');
         return;
     }
 
-    try {
-        const response = await fetch('/api/pnl-data');
-        if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        const pnlData = await response.json();
+    // Filter data for the selected date
+    const filteredData = pnlData.filter(item => {
+        const itemDate = new Date(item.strategy_date);
+        return itemDate.toISOString().split('T')[0] === selectedDate;
+    });
 
-        // Filter data for the selected date
-        const filteredData = pnlData.filter(item => {
-            const itemDate = new Date(item.strategy_date);
-            return itemDate.toISOString().split('T')[0] === selectedDate;
-        });
+    // Process the data
+    const labels = filteredData.map(item => item.strategy_id);
+    const data = filteredData.map(item => item.realized_pnl);
+    const backgroundColors = data.map(value => value >= 0 ? 'rgba(75, 192, 192, 0.6)' : 'rgba(255, 99, 132, 0.6)');
+    const borderColors = data.map(value => value >= 0 ? 'rgba(75, 192, 192, 1)' : 'rgba(255, 99, 132, 1)');
 
-        // Process the data
-        const labels = filteredData.map(item => item.strategy_id);
-        const data = filteredData.map(item => item.realized_pnl);
-        const backgroundColors = data.map(value => value >= 0 ? 'rgba(75, 192, 192, 0.6)' : 'rgba(255, 99, 132, 0.6)');
-        const borderColors = data.map(value => value >= 0 ? 'rgba(75, 192, 192, 1)' : 'rgba(255, 99, 132, 1)');
+    // Update chart data
+    strategyChart.data.labels = labels;
+    strategyChart.data.datasets[0].data = data;
+    strategyChart.data.datasets[0].backgroundColor = backgroundColors;
+    strategyChart.data.datasets[0].borderColor = borderColors;
 
-        // Update chart data
-        strategyChart.data.labels = labels;
-        strategyChart.data.datasets[0].data = data;
-        strategyChart.data.datasets[0].backgroundColor = backgroundColors;
-        strategyChart.data.datasets[0].borderColor = borderColors;
+    // Update chart title
+    strategyChart.options.plugins.title.text = `Strategy PNL Performance for ${selectedDate}`;
 
-        // Update chart title
-        strategyChart.options.plugins.title.text = `Strategy PNL Performance for ${selectedDate}`;
-
-        // Refresh the chart
-        strategyChart.update();
-    } catch (error) {
-        console.error('Error updating bar chart:', error);
-    }
+    // Refresh the chart
+    strategyChart.update();
 }
 
 // Helper function to load HTML content

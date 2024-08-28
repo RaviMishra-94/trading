@@ -433,6 +433,14 @@ class Strategy:
         true_count = 0
         while true_count < profit_adjustments:
             self.adjustment_count = true_count
+            if not self.websocket_client.is_connected:
+                logger.info("WebSocket disconnected. Pausing strategy execution.")
+                if not self.websocket_client.wait_for_connection(timeout=600):  # 10 minutes timeout
+                    logger.error("WebSocket reconnection timed out. Exiting strategy.")
+                    self.cleanup()
+                    return False
+                logger.info("WebSocket reconnected. Resuming strategy execution.")
+
             if self.check_exit_conditions():
                 self.cleanup()
                 return False

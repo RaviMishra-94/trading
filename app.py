@@ -271,34 +271,14 @@ def start_strategy():
     else:
         return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
 
-    # strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
-    # return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
-
-
 @app.route('/jainam/stop-strategy', methods=['POST'])
 def stop_strategy():
     strategy_id = request.json.get('strategy_id')
     if not strategy_id:
         return jsonify({'status': 'error', 'message': 'Missing strategy_id'}), 400
-
     print(f'Request to stop strategy {strategy_id}')
     success = strategy_manager.stop_strategy(strategy_id)
     return jsonify({'success': success})
-
-
-# def emit_strategy_status():
-#     while True:
-#         try:
-#             for strategy_id, strategy in strategy_manager.strategies.items():
-#                 status = strategy['strategy'].get_status()
-#                 user_email = strategy['user_email']
-#                 socketio.emit('strategy_update', {
-#                     'strategy_id': strategy_id,
-#                     'status': status
-#                 }, to=user_email)
-#         except Exception as e:
-#             print(f"Error in emit_strategy_status: {str(e)}")
-#         time.sleep(1)
 
 def emit_strategy_status():
     while True:

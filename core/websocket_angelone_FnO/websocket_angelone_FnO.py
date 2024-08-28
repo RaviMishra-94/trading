@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from logzero import logger
 from typing import List
+import threading
 import sqlite3
 import pyotp
 import time
@@ -92,6 +93,8 @@ class AngelWebSocketClient:
         self.market_data = GetMarketData()
         self.last_telegram_message_time = 0
         self.last_reset_date = None
+        self.is_connected = False
+        self.connection_event = threading.Event()
         self.setup_websocket()
 
     def setup_websocket(self):
@@ -106,13 +109,19 @@ class AngelWebSocketClient:
 
     def on_open(self, wsapp):
         logger.info("WebSocket connection opened.")
+        self.is_connected = True
+        self.connection_event.set()
 
     def on_close(self):
         logger.info("WebSocket connection closed.")
+        self.is_connected = False
+        self.connection_event.clear()
 
     def on_error(self, wsapp, error):
         self.latest_prices.clear()
         self.subscribed_instruments.clear()
+        self.is_connected = False
+        self.connection_event.clear()
         logger.error(f"WebSocket error: {error}")
         self.telegram_msg(str(error))
         try:
@@ -129,6 +138,9 @@ class AngelWebSocketClient:
         self.is_running = True
         self.sws.connect()
         time.sleep(1)
+
+    def wait_for_connection(self, timeout=None):
+        return self.connection_event.wait(timeout=timeout)
 
     def disconnect(self):
         self.is_running = False
@@ -159,6 +171,7 @@ class AngelWebSocketClient:
                     logger.info("finished to restart websocket in on_data due to message = None")
                 except Exception as e:
                     print(f"could not connect_again{e}")
+
             data = json.loads(message) if isinstance(message, str) else message
             transformed_data = transform_market_data(data)
             self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
@@ -243,6 +256,8 @@ class AngelWebSocketClient:
                 self.subscribed_instruments.clear()
                 self.telegram_msg(str(e))
                 self.market_data_fetcher(symbols, exchange)
+                self.is_connected = False
+                self.connection_event.clear()
                 try:
                     logger.info(f"starting to restart websocket in subscribe:{str(e)}")
                     self.connect_again('subsribe')
