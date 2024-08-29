@@ -47,9 +47,11 @@ class Strategy:
         self.user_email = None
         self.stop_cycle_flag = False
         self.exchange = None
-        self.realized_pnl = 0
-        self.unrealized_pnl = 0
-        self.total_pnl = 0
+        self.current_realized_pnl = 0
+        self.current_unrealized_pnl = 0
+        self.current_total_pnl = 0
+        self.aggregate_realized_pnl = 0
+        self.aggregate_pnl = 0
         self.adjustment_count = 0
         self.total_adjustment_count = 0
         self.ce_prices = {}
@@ -314,7 +316,7 @@ class Strategy:
                 'lotsL1': self.order_data['lotsL1'],
                 'lotsL2': self.order_data['lotsL2']
             },
-            'total_pnl': self.total_pnl,
+            'total_pnl': self.current_total_pnl,
             'adjustment_count': self.total_adjustment_count,
             'email': self.user_email,
             'entryPriceL1': self.entryPriceL1,
@@ -740,6 +742,7 @@ class Strategy:
                     adjustment_message = f"Total Adjustments Count:{self.total_adjustment_count}\nProfit Adjustment: Closed Leg 2 ({leg_to_close}) and opened new Leg 2 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
                 self._save_pnl()
+                self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
 
         if ltp_l2 >= float(self.order_data['adjustement']) * ltp_l1:
@@ -770,6 +773,7 @@ class Strategy:
                     adjustment_message = f"Total Adjustments Count:{self.total_adjustment_count}\nProfit Adjustment: Closed Leg 1 ({leg_to_close}) and opened new Leg 1 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
                 self._save_pnl()
+                self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
         return False
 
@@ -809,6 +813,7 @@ class Strategy:
                     adjustment_message = f"Loss Adjustment: Closed Leg 1 ({leg_to_close}) and opened new Leg 1 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
                 self._save_pnl()
+                self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
 
         if ltp_l2 >= float(self.order_data['adjustement']) * ltp_l1:
@@ -839,13 +844,14 @@ class Strategy:
                     adjustment_message = f"Total Adjustments Count:{self.total_adjustment_count}\nLoss Adjustment: Closed Leg 2 ({leg_to_close}) and opened new Leg 2 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
                 self._save_pnl()
+                self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
         return False
 
     def _save_pnl(self):
         try:
-            success, doc_id = DbManager.save_pnl(self.strategy_id, self.total_pnl, self.unrealized_pnl,
-                                                 self.realized_pnl, self.total_adjustment_count, self.user_email)
+            success, doc_id = DbManager.save_pnl(self.strategy_id, self.current_total_pnl, self.current_unrealized_pnl,
+                                                 self.current_realized_pnl, self.total_adjustment_count, self.user_email)
             if success:
                 print(f"pnl_data saved in {doc_id}")
         except Exception as e:
@@ -855,12 +861,12 @@ class Strategy:
         self.calculate_unrealized_pnl()
         realized_pnl = self.calculate_realized_pnl()
         realized_pnl = 0 if realized_pnl is None else realized_pnl
-        self.realized_pnl = realized_pnl
-        self.total_pnl = realized_pnl + self.unrealized_pnl
-        print(f"Current P&L - Realized: {self.realized_pnl}, Unrealized: {self.unrealized_pnl}, Total: {self.total_pnl}")
+        self.current_realized_pnl = realized_pnl
+        self.current_total_pnl = realized_pnl + self.current_unrealized_pnl
+        self.aggregate_pnl = self.aggregate_realized_pnl + self.current_unrealized_pnl
+        print(f"P&L - Realized: {self.aggregate_realized_pnl}, Unrealized: {self.current_unrealized_pnl}, Total: {self.aggregate_pnl}")
 
     def calculate_unrealized_pnl(self):
-        # self.unrealized_pnl = 0
         unrealized_pnl1 = 0
         unrealized_pnl2 = 0
         try:
@@ -892,7 +898,7 @@ class Strategy:
                         "unrealized_pnl2": unrealized_pnl2
                     }
                     logger.info(f"Leg 1 Unrealized PNL Data: {json.dumps(log2)}")
-            self.unrealized_pnl = unrealized_pnl1 + unrealized_pnl2
+            self.current_unrealized_pnl = unrealized_pnl1 + unrealized_pnl2
         except Exception as e:
             print(f"unrealized pnl issue: {e}")
 
@@ -906,7 +912,7 @@ class Strategy:
                             closed_quantity = min(float(entry_quantity), float(exit_quantity))
                             realized_pnl += (float(entry_price) - float(exit_price)) * closed_quantity
                             return realized_pnl
-            print(f"Calculated realized PNL: {self.realized_pnl}")
+            print(f"Calculated realized PNL: {self.current_realized_pnl}")
         except Exception as e:
             print(f"Error calculating realized PNL: {e}")
 
@@ -923,11 +929,11 @@ class Strategy:
             max_loss_value = total_entry_value * (max_loss['value'] / 100)
         else:  # MTM
             max_loss_value = max_loss['value']
-        if self.total_pnl <= -target_value or self.total_pnl >= target_value:
-            logger.info(f"Target reached: Current PNL: {self.total_pnl}, Target: ±{target_value}")
+        if self.aggregate_pnl <= -target_value or self.aggregate_pnl >= target_value:
+            logger.info(f"Target reached: Current PNL: {self.aggregate_pnl}, Target: ±{target_value}")
             return True
-        elif self.total_pnl <= -max_loss_value or self.total_pnl >= max_loss_value:
-            logger.info(f"Stop loss reached: Current PNL: {self.total_pnl}, Max Loss: ±{max_loss_value}")
+        elif self.aggregate_pnl <= -max_loss_value or self.aggregate_pnl >= max_loss_value:
+            logger.info(f"Stop loss reached: Current PNL: {self.aggregate_pnl}, Max Loss: ±{max_loss_value}")
             return True
         return False
 
