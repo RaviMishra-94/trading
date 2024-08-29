@@ -138,10 +138,30 @@ async function loadContent(page) {
         }
         const content = await response.text();
         document.getElementById('content').innerHTML = content;
+        updatePageTitle(page);
         initializePageFunctionality();
     } catch (error) {
         console.error("Error loading content:", error);
     }
+}
+
+function updatePageTitle(page) {
+    let title = 'Jainam Legs';
+    switch(page) {
+        case 'home':
+            title = 'Home - ' + title;
+            break;
+        case 'strategies':
+            title = 'Strategies - ' + title;
+            break;
+        case 'profile':
+            title = 'User Profile - ' + title;
+            break;
+        // Add more cases for other pages
+        default:
+            title = page.charAt(0).toUpperCase() + page.slice(1) + ' - ' + title;
+    }
+    document.title = title;
 }
 
 // Check authentication status
