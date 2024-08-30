@@ -151,8 +151,8 @@ function updatePageTitle(page) {
         case 'home':
             title = 'Home - ' + title;
             break;
-        case 'strategies':
-            title = 'Strategies - ' + title;
+        case 'barchart':
+            title = 'PnL Chart - ' + title;
             break;
         case 'profile':
             title = 'User Profile - ' + title;
