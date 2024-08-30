@@ -4,14 +4,13 @@ from core.websocket_angelone_FnO.websocket_angelone_FnO import WebsocketLoginMan
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from core.master_scripmaster import update_database
 from core.strategy_manager import StrategyManager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from flask_socketio import SocketIO
 from bson.objectid import ObjectId
 from urllib.parse import urlencode
 from flask_pymongo import PyMongo
 from threading import Thread
 from core.pnl.pnl import Pnl
-from pytz import timezone
 from typing import Set
 import requests
 import sqlite3
@@ -318,11 +317,8 @@ def get_pnl_data():
     pnl_data = list(mongo.db.pnl_chart_data.find({},
                                                  {'_id': 0, 'strategy_date': 1, 'realized_pnl': 1,
                                                   'strategy_id': 1}).sort('strategy_date', -1))
-    ist = timezone('Asia/Kolkata')
     for item in pnl_data:
-        utc_date = item['strategy_date'].replace(tzinfo=timezone('UTC'))
-        ist_date = utc_date.astimezone(ist)
-        item['strategy_date'] = ist_date.strftime('%Y-%m-%d')
+        item['strategy_date'] = item['strategy_date'].replace(tzinfo=timezone.utc).isoformat()
     return jsonify(pnl_data)
 
 @socketio.on('connect')

@@ -97,7 +97,6 @@ async function initializePNLData() {
     }
 }
 
-// Function to update the bar chart
 function updateBarChart(selectedDate) {
     if (!strategyChart || !pnlData) {
         console.error('Chart or PNL data not initialized');
