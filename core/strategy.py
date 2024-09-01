@@ -740,7 +740,7 @@ class Strategy:
                     count = int(self.total_adjustment_count) + 1
                     adjustment_message = f"Total Adjustments Count:{count}\nProfit Adjustment: Closed Leg 2 ({leg_to_close}) and opened new Leg 2 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
-                self.update_pnl()
+                self.update_pnl_safely()
                 self._save_pnl()
                 self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
@@ -773,7 +773,7 @@ class Strategy:
                     count = int(self.total_adjustment_count) + 1
                     adjustment_message = f"Total Adjustments Count:{count}\nProfit Adjustment: Closed Leg 1 ({leg_to_close}) and opened new Leg 1 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
-                self.update_pnl()
+                self.update_pnl_safely()
                 self._save_pnl()
                 self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
@@ -815,7 +815,7 @@ class Strategy:
                     count = int(self.total_adjustment_count) + 1
                     adjustment_message = f"Total Adjustments Count:{count}\nLoss Adjustment: Closed Leg 1 ({leg_to_close}) and opened new Leg 1 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
-                self.update_pnl()
+                self.update_pnl_safely()
                 self._save_pnl()
                 self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
@@ -848,7 +848,7 @@ class Strategy:
                     count = int(self.total_adjustment_count) + 1
                     adjustment_message = f"Total Adjustments Count:{count}\nLoss Adjustment: Closed Leg 2 ({leg_to_close}) and opened new Leg 2 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
-                self.update_pnl()
+                self.update_pnl_safely()
                 self._save_pnl()
                 self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
