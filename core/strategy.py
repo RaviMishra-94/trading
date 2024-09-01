@@ -61,7 +61,6 @@ class Strategy:
         self.pe_instruments = []
         self.all_instruments = []
         self.subscribed_instruments_for_unsubscription = set()
-        self.load_credentials()
         self.load_session()
         self.login()
 
@@ -741,6 +740,7 @@ class Strategy:
                     count = int(self.total_adjustment_count) + 1
                     adjustment_message = f"Total Adjustments Count:{count}\nProfit Adjustment: Closed Leg 2 ({leg_to_close}) and opened new Leg 2 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
+                self.update_pnl()
                 self._save_pnl()
                 self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
@@ -773,6 +773,7 @@ class Strategy:
                     count = int(self.total_adjustment_count) + 1
                     adjustment_message = f"Total Adjustments Count:{count}\nProfit Adjustment: Closed Leg 1 ({leg_to_close}) and opened new Leg 1 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
+                self.update_pnl()
                 self._save_pnl()
                 self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
@@ -814,6 +815,7 @@ class Strategy:
                     count = int(self.total_adjustment_count) + 1
                     adjustment_message = f"Total Adjustments Count:{count}\nLoss Adjustment: Closed Leg 1 ({leg_to_close}) and opened new Leg 1 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
+                self.update_pnl()
                 self._save_pnl()
                 self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
@@ -846,6 +848,7 @@ class Strategy:
                     count = int(self.total_adjustment_count) + 1
                     adjustment_message = f"Total Adjustments Count:{count}\nLoss Adjustment: Closed Leg 2 ({leg_to_close}) and opened new Leg 2 ({new_leg_instrument})"
                     self.telegram_message(adjustment_message)
+                self.update_pnl()
                 self._save_pnl()
                 self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
@@ -1025,43 +1028,3 @@ def exchange_of_instrument(instrument):
         return "BSE"
     else:
         return "NSE"    
-
-
-
-# class Controller2:
-#     def __init__(self, websocket_client, strategy_manager, strategy_id):
-#         self.websocket_client = websocket_client
-#         self.market_data = GetMarketData()
-#         self.telegram = AlertBot()
-#         self.strategy_manager = strategy_manager
-#         self.strategy_id = strategy_id
-#         self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-#         self.credentials_dir = os.path.join(self.root_dir, 'credentials')
-#         self.session_file = os.path.join(self.credentials_dir, 'session.json')
-#         self.credentials_file = os.path.join(self.credentials_dir, 'creds.json')
-#         self.credentials = self.load_credentials()
-#         self.apiKey = self.credentials.get("apiKey")
-#         self.secretKey = self.credentials.get("secretKey")
-#         self.token = None
-#         self.jainam_instance = None
-#         self.times_stamp = None
-#         self.order_data = {}
-#         self.order_type = {}
-#         self.leg1_data = {}
-#         self.leg2_data = {}
-#         self.entry_price = {} # for pnl
-#         self.exit_price = {} # for pnl
-#         self.user_email = None
-#         self.stop_cycle_flag = False
-#         self.exchange = None
-#         self.current_realized_pnl = 0
-#         self.current_unrealized_pnl = 0
-#         self.current_total_pnl = 0
-#         self.aggregate_realized_pnl = 0
-#         self.aggregate_pnl = 0
-#         self.ce_prices = {}
-#         self.pe_prices = {}
-#         self.subscribed_instruments_for_unsubscription = set()
-#         self.load_credentials()
-#         self.load_session()
-#         self.login()
