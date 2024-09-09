@@ -1,5 +1,6 @@
 // controller2.js
-
+alert("Controller2.js is loading!");
+console.log('Controller2.js script started loading');
 let controller2Strategies = {};
 
 document.addEventListener('DOMContentLoaded', function() {

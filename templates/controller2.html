@@ -1,86 +1,95 @@
-<div class="card shadow">
-    <div class="card-body">
-        <h2 class="card-title h4 mb-4 text-primary">Trading Controller 2</h2>
-        <form id="controller2Form">
-            <div class="mb-3">
-                <label class="form-label" for="controller2-entryTime">Entry Time</label>
-                <input class="form-control" id="controller2-entryTime" name="entryTime" type="datetime-local" step="1">
-            </div>
-            <div class="mb-3 position-relative">
-                <label class="form-label" for="controller2-instrument">Instrument</label>
-                <input class="form-control" id="controller2-instrument" name="instrument" type="text" autocomplete="off">
-                <ul id="controller2-instrumentOptions" class="list-group position-absolute w-100 d-none" style="z-index: 1000; max-height: 200px; overflow-y: auto;"></ul>
-            </div>
-            <div class="mb-3">
-                <label class="form-label" for="controller2-transactionType">Transaction Type</label>
-                <select class="form-select" id="controller2-transactionType" name="transactionType">
-                    <option value="">Select an option</option>
-                    <option value="SELL">Sell</option>
-                    <option value="BUY">Buy</option>
-                </select>
-            </div>
-            <div class="mb-3">
-                <label class="form-label" for="controller2-orderType">Order Type</label>
-                <select class="form-select" id="controller2-orderType" name="orderType">
-                    <option value="">Select an option</option>
-                    <option value="Limit">Limit</option>
-                    <option value="Market">Market</option>
-                </select>
-            </div>
-            <div class="mb-3">
-                <label class="form-label" for="controller2-orderType2">Order Type 2</label>
-                <select class="form-select" id="controller2-orderType2" name="orderType2">
-                    <option value="">Select an option</option>
-                    <option value="MIS">MIS</option>
-                    <option value="NORMAL">NORMAL</option>
-                </select>
-            </div>
-            <div class="mb-3">
-                <label class="form-label" for="controller2-lots">Lots</label>
-                <input class="form-control" id="controller2-lots" name="lots" type="number" min="1" step="1">
-            </div>
-            <div class="mb-3">
-                <label class="form-label">Max Loss</label>
-                <div class="btn-group mb-2" role="group">
-                    <input type="radio" class="btn-check" name="controller2-maxLossType" id="controller2-maxLossMTM" autocomplete="off" checked>
-                    <label class="btn btn-outline-primary" for="controller2-maxLossMTM">MTM</label>
-                    <input type="radio" class="btn-check" name="controller2-maxLossType" id="controller2-maxLossPercentage" autocomplete="off">
-                    <label class="btn btn-outline-primary" for="controller2-maxLossPercentage">Percentage</label>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Controller 2</title>
+    <style>
+        #controller2-instrumentOptions {
+            top: 100%;
+            left: 0;
+            right: 0;
+        }
+        #controller2-instrumentOptions .list-group-item {
+            cursor: pointer;
+        }
+        #controller2-instrumentOptions .list-group-item:hover {
+            background-color: #f8f9fa;
+        }
+    </style>
+</head>
+<body>
+    <div class="card shadow">
+        <div class="card-body">
+            <h2 class="card-title h4 mb-4 text-primary">Trading Controller 2</h2>
+            <form id="controller2Form">
+                <div class="mb-3">
+                    <label class="form-label" for="controller2-entryTime">Entry Time</label>
+                    <input class="form-control" id="controller2-entryTime" name="entryTime" type="datetime-local" step="1">
                 </div>
-                <input class="form-control" id="controller2-maxLoss" name="maxLoss" type="text" placeholder="Enter MTM">
-            </div>
-            <div class="mb-3">
-                <label class="form-label">Target for the day</label>
-                <div class="btn-group mb-2" role="group">
-                    <input type="radio" class="btn-check" name="controller2-targetType" id="controller2-targetMTM" autocomplete="off" checked>
-                    <label class="btn btn-outline-primary" for="controller2-targetMTM">MTM</label>
-                    <input type="radio" class="btn-check" name="controller2-targetType" id="controller2-targetPercentage" autocomplete="off">
-                    <label class="btn btn-outline-primary" for="controller2-targetPercentage">Percentage</label>
+                <div class="mb-3 position-relative">
+                    <label class="form-label" for="controller2-instrument">Instrument</label>
+                    <input class="form-control" id="controller2-instrument" name="instrument" type="text" autocomplete="off">
+                    <ul id="controller2-instrumentOptions" class="list-group position-absolute w-100 d-none" style="z-index: 1000; max-height: 200px; overflow-y: auto;"></ul>
                 </div>
-                <input class="form-control" id="controller2-target" name="target" type="text" placeholder="Enter MTM">
-            </div>
-            <div class="mb-3">
-                <label class="form-label" for="controller2-exitTime">Exit Time</label>
-                <input class="form-control" id="controller2-exitTime" name="exitTime" type="datetime-local" step="1">
-            </div>
-            <div class="text-end">
-                <button type="button" class="btn btn-primary" id="controller2Submit">Submit</button>
-            </div>
-        </form>
+                <div class="mb-3">
+                    <label class="form-label" for="controller2-transactionType">Transaction Type</label>
+                    <select class="form-select" id="controller2-transactionType" name="transactionType">
+                        <option value="">Select an option</option>
+                        <option value="SELL">Sell</option>
+                        <option value="BUY">Buy</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="controller2-orderType">Order Type</label>
+                    <select class="form-select" id="controller2-orderType" name="orderType">
+                        <option value="">Select an option</option>
+                        <option value="Limit">Limit</option>
+                        <option value="Market">Market</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="controller2-orderType2">Order Type 2</label>
+                    <select class="form-select" id="controller2-orderType2" name="orderType2">
+                        <option value="">Select an option</option>
+                        <option value="MIS">MIS</option>
+                        <option value="NORMAL">NORMAL</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="controller2-lots">Lots</label>
+                    <input class="form-control" id="controller2-lots" name="lots" type="number" min="1" step="1">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Max Loss</label>
+                    <div class="btn-group mb-2" role="group">
+                        <input type="radio" class="btn-check" name="controller2-maxLossType" id="controller2-maxLossMTM" autocomplete="off" checked>
+                        <label class="btn btn-outline-primary" for="controller2-maxLossMTM">MTM</label>
+                        <input type="radio" class="btn-check" name="controller2-maxLossType" id="controller2-maxLossPercentage" autocomplete="off">
+                        <label class="btn btn-outline-primary" for="controller2-maxLossPercentage">Percentage</label>
+                    </div>
+                    <input class="form-control" id="controller2-maxLoss" name="maxLoss" type="text" placeholder="Enter MTM">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Target for the day</label>
+                    <div class="btn-group mb-2" role="group">
+                        <input type="radio" class="btn-check" name="controller2-targetType" id="controller2-targetMTM" autocomplete="off" checked>
+                        <label class="btn btn-outline-primary" for="controller2-targetMTM">MTM</label>
+                        <input type="radio" class="btn-check" name="controller2-targetType" id="controller2-targetPercentage" autocomplete="off">
+                        <label class="btn btn-outline-primary" for="controller2-targetPercentage">Percentage</label>
+                    </div>
+                    <input class="form-control" id="controller2-target" name="target" type="text" placeholder="Enter MTM">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="controller2-exitTime">Exit Time</label>
+                    <input class="form-control" id="controller2-exitTime" name="exitTime" type="datetime-local" step="1">
+                </div>
+                <div class="text-end">
+                    <button type="button" class="btn btn-primary" id="controller2Submit">Submit</button>
+                </div>
+            </form>
+        </div>
     </div>
-</div>
-
-<style>
-    #controller2-instrumentOptions {
-        top: 100%;
-        left: 0;
-        right: 0;
-    }
-    #controller2-instrumentOptions .list-group-item {
-        cursor: pointer;
-    }
-    #controller2-instrumentOptions .list-group-item:hover {
-        background-color: #f8f9fa;
-    }
-</style>
-<script src="/static/js/controller2.js"></script>
+    <script src="/static/js/controller2.js"></script>
+</body>
+</html>
