@@ -227,22 +227,20 @@ class Controller2:
                 'instrument': self.leg_data.get('instrument'),
                 'orderType': self.leg_data.get('orderType'),
                 'productType': self.leg_data.get('productType'),
+                'transactionType': self.leg_data.get('transactionType'),
                 'quantity': self.leg_data.get('quantity')
             },
             'order_data': {
                 'entryTime': self.order_data['entryTime'].isoformat() if isinstance(self.order_data['entryTime'], datetime) else self.order_data['entryTime'],
-                'adjustment': self.order_data['adjustement'],
-                'adjustmentCycle': self.order_data['adjustmentCycle'],
                 'maxLoss': self.order_data['maxLoss'],
                 'target': self.order_data['target'],
                 'exitTime': self.order_data['exitTime'].isoformat() if isinstance(self.order_data['exitTime'], datetime) else self.order_data['exitTime'],
-                'lotsL1': self.order_data['lotsL1'],
-                'lotsL2': self.order_data['lotsL2']
+                'lots': self.order_data['lots'],
             },
             'total_pnl': self.unrealized_pnl,
             'email': self.user_email,
-            'entryPriceL1': self.entryPrice,
-            'exitPriceL1': next(iter(self.exit_price.get(self.leg_data.get('instrument'), {}).keys()), None)
+            'entryPrice': self.entryPrice,
+            'exitPrice': next(iter(self.exit_price.get(self.leg_data.get('instrument'), {}).keys()), None)
         }
 
     def telegram_message(self, message):
@@ -269,11 +267,12 @@ class Controller2:
                 print(f"Waiting to start. Time left: {time_left}")
                 time.sleep(1)
 
-            status1 = self.open_leg()
-            print(f"leg1 status>> {status1}")
+            status = self.open_leg()
+            print(f"leg status>> {status}")
 
-            if status1:
-                print("Both legs opened successfully.")
+            if status:
+                print("leg opened successfully.")
+                self.cycling()
             else:
                 print("Leg could not be opened.")
                 return "Leg could not be opened."
@@ -286,11 +285,44 @@ class Controller2:
         self.strategy_manager.remove_strategy(self.strategy_id)
         logger.info("Strategy cleanup completed")
 
+    def cycling(self):
+        try:
+            while True:
+                if self.check_exit_conditions():
+                    break
+                self.update_pnl()
+                time.sleep(1)
+        except Exception as e:
+            print(f"Error during cycling: {e}")
+        finally:
+            self.cleanup()
+            return False
+
+    def check_exit_conditions(self):
+        if self.stop_cycle_flag:
+            print("Cycle stop detected. Exiting cycle.")
+            return True
+        if datetime.now() >= self.order_data['exitTime']:
+            print("Exit time reached. Closing all positions and exiting cycle.")
+            return True
+        if self.check_target_or_stoploss():
+            print("Target or stoploss reached. Exiting cycle.")
+            return True
+        return False
+
+    def stop_cycle(self):
+        """
+        This method sets the stop_cycle_flag to True, which will stop the cycle when called externally.
+        """
+        self.stop_cycle_flag = True
+        print("Cycle stop requested.")
+        return True
+
     def open_leg(self):
         if not self.leg_data:
             print(f"Error: Missing leg data.")
             return "Error: Missing leg data."
-        leg_order_id, leg_entry_price, status = self.place_order('SELL', **self.leg_data)
+        leg_order_id, leg_entry_price, status = self.place_order(**self.leg_data)
         if status:
             self.entryPrice = leg_entry_price
             setattr(self, 'leg_status', 'open')
@@ -325,7 +357,7 @@ class Controller2:
             return True
         return False
 
-    def place_order(self, transaction_type, instrument, order_type, product_type, quantity):
+    def place_order(self, transactionType, instrument, orderType, productType, quantity):
         converted_instrument = convert_instrument_format(instrument)
         if converted_instrument is None:
             print(f"Failed to convert instrument format for {instrument}. Aborting order placement.")
@@ -333,12 +365,12 @@ class Controller2:
         current_datetime = datetime.now().strftime("%Y%m%d%H%M%S%f")
         unique_order_id = (instrument + current_datetime)[-18:]
         order_data = {
-            "transactionType": transaction_type,
+            "transactionType": transactionType,
             "tradingSymbol": converted_instrument,
             "exchange": self.exchange,
             "segment": "FO",
-            "orderType": order_type,
-            "productType": "NRML" if product_type == "NORMAL" else product_type,
+            "orderType": orderType,
+            "productType": "NRML" if productType == "NORMAL" else productType,
             "price": 0,
             "quantity": int(quantity),
             "discQuantity": 0,
@@ -395,8 +427,11 @@ class Controller2:
         return False, None
 
     def update_pnl(self):
-        self.calculate_unrealized_pnl()
-        print(f"pnl : {self.unrealized_pnl}")
+        try:
+            self.calculate_unrealized_pnl()
+            print(f"pnl : {self.unrealized_pnl}")
+        except Exception as e:
+            logger.erro(f"there was an issue updating pnl {e}")
 
     def calculate_unrealized_pnl(self):
         unrealized_pnl = 0

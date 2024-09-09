@@ -4,6 +4,7 @@ from core.websocket_angelone_FnO.websocket_angelone_FnO import WebsocketLoginMan
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from core.master_scripmaster import update_database
 from core.strategy_manager import StrategyManager
+from core.strategy_manager_controller2 import StrategyManagerController2
 from datetime import datetime, timedelta, timezone
 from flask_socketio import SocketIO
 from bson.objectid import ObjectId
@@ -236,7 +237,7 @@ def get_matching_names(symbol: str) -> Set[str]:
 login_manager = WebsocketLoginManager()
 websocket_client = AngelWebSocketClient(login_manager)
 strategy_manager = StrategyManager(websocket_client)
-
+strategy_manager_controller2 = StrategyManagerController2(websocket_client)
 
 @app.route('/jainam/start-strategy', methods=['POST'])
 def start_strategy():
@@ -265,11 +266,11 @@ def start_strategy():
 
     strategy_id = str(uuid.uuid4())
 
-    cycle_started = strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
-    if cycle_started:
-        return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
-    else:
-        return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
+    # cycle_started = strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
+    # if cycle_started:
+    #     return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
+    # else:
+    #     return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
 
 @app.route('/jainam/stop-strategy', methods=['POST'])
 def stop_strategy():
@@ -280,9 +281,45 @@ def stop_strategy():
     success = strategy_manager.stop_strategy(strategy_id)
     return jsonify({'success': success})
 
+@app.route('/jainam/start-controller2', methods=['POST'])
+def start_strategy_controller2():
+    data = request.json
+    print("Received data for Controller 2:", data)
+
+    required_fields = ['entryTime', 'exitTime', 'maxLoss', 'target', 'leg']
+    for field in required_fields:
+        if field not in data:
+            return jsonify({'status': 'error', 'message': f'Missing required field: {field}'}), 400
+
+    try:
+        entry_time = datetime.strptime(data['entryTime'], "%Y-%m-%dT%H:%M:%S")
+        exit_time = datetime.strptime(data['exitTime'], "%Y-%m-%dT%H:%M:%S")
+        if exit_time <= entry_time:
+            return jsonify({'status': 'error', 'message': 'Exit Time must be greater than Entry Time'}), 400
+    except ValueError:
+        return jsonify({'status': 'error', 'message': 'Invalid time format. Use %Y-%m-%dT%H:%M:%S '}), 400
+
+    strategy_id = str(uuid.uuid4())
+
+    cycle_started = strategy_manager_controller2.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
+    if cycle_started:
+        return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
+    else:
+        return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
+
+@app.route('/jainam/stop-controller2', methods=['POST'])
+def stop_strategy_controller2():
+    strategy_id = request.json.get('strategy_id')
+    if not strategy_id:
+        return jsonify({'status': 'error', 'message': 'Missing strategy_id'}), 400
+    print(f'Request to stop Controller 2 strategy {strategy_id}')
+    success = strategy_manager_controller2.stop_strategy(strategy_id)
+    return jsonify({'success': success})
+
 def emit_strategy_status():
     while True:
         try:
+            print("emiting controller 111111")
             for strategy_id, strategy in strategy_manager.strategies.items():
                 status = strategy['strategy'].get_status()
                 socketio.emit('strategy_update', {
@@ -291,6 +328,20 @@ def emit_strategy_status():
                 })
         except Exception as e:
             print(f"Error in emit_strategy_status: {str(e)}")
+        time.sleep(1)
+
+def emit_strategy_status_controller2():
+    while True:
+        try:
+            print("emiting contorller 22222222")
+            for strategy_id, strategy in strategy_manager_controller2.strategies.items():
+                status = strategy['strategy'].get_status()
+                socketio.emit('strategy_update_controller2', {
+                    'strategy_id': strategy_id,
+                    'status': status
+                })
+        except Exception as e:
+            print(f"Error in emit_strategy_status_controller2: {str(e)}")
         time.sleep(1)
 
 def schedule_database_updates():
@@ -338,12 +389,13 @@ if __name__ == '__main__':
     flask_thread.start()
 
     socketio.start_background_task(emit_strategy_status)
+    socketio.start_background_task(emit_strategy_status_controller2)
 
     websocket_thread = Thread(target=start_websocket_client)
     websocket_thread.start()
 
-    db_update_thread = Thread(target=schedule_database_updates)
-    db_update_thread.start()
+    # db_update_thread = Thread(target=schedule_database_updates)
+    # db_update_thread.start()
 
     try:
         while True:
