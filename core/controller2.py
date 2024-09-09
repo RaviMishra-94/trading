@@ -1,0 +1,513 @@
+# controller.py
+from .market_data.market_data import GetMarketData
+from core.comms.telegram.telegram import AlertBot
+from datetime import datetime, timedelta
+from .common.db_manager import DbManager
+from .xts.xts import XTS, Order
+from threading import Event
+from logzero import logger
+from typing import Set
+import sqlite3
+import json
+import time
+import re
+import os
+
+script_dir = os.path.dirname(os.path.abspath(__file__))
+db_filename = os.path.join(script_dir, 'scrip_master.db')
+
+
+class Controller2:
+    def __init__(self, websocket_client, strategy_manager, strategy_id):
+        self.websocket_client = websocket_client
+        self.market_data = GetMarketData()
+        self.telegram = AlertBot()
+        self.strategy_manager = strategy_manager
+        self.strategy_id = strategy_id
+        self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+        self.credentials_dir = os.path.join(self.root_dir, 'credentials')
+        self.session_file = os.path.join(self.credentials_dir, 'session.json')
+        self.credentials_file = os.path.join(self.credentials_dir, 'creds.json')
+        self.credentials = self.load_credentials()
+        self.apiKey = self.credentials.get("apiKey")
+        self.secretKey = self.credentials.get("secretKey")
+        self.token = None
+        self.jainam_instance = None
+        self.times_stamp = None
+        self.order_data = {}
+        self.order_type = {}
+        self.leg_data = {}
+        self.leg_status = 'closed'
+        self.entryPrice = None
+        self.exitPrice = None
+        self.entry_price = {} # for pnl
+        self.exit_price = {} # for pnl
+        self.user_email = None
+        self.stop_cycle_flag = False
+        self.exchange = None
+        self.unrealized_pnl = 0
+        self.subscribed_instruments_for_unsubscription = set()
+        self.load_session()
+        self.login()
+
+    def load_credentials(self):
+        try:
+            with open(self.credentials_file) as file:
+                return json.load(file)
+        except FileNotFoundError:
+            print(f"Credentials file not found at {self.credentials_file}")
+        except json.JSONDecodeError:
+            print(f"Error decoding JSON from the credentials file at {self.credentials_file}")
+        return {}
+
+    def load_session(self):
+        try:
+            with open(self.session_file) as file:
+                data = json.load(file)
+                self.token = data.get('token')
+                self.times_stamp = datetime.fromisoformat(data.get('timestamp'))
+                print(f"Loaded session token: {self.token} at {self.times_stamp}")
+        except FileNotFoundError:
+            print(f"Session file not found at {self.session_file}")
+        except json.JSONDecodeError:
+            print(f"Error decoding JSON from the session file at {self.session_file}")
+        except KeyError as e:
+            print(f"Missing key in the session file: {e}")
+
+    def login(self):
+        """
+        login to the Jainam API if the token is not present or expired
+        """
+        if self.token and self.times_stamp:
+            elapsed_time = datetime.now() - self.times_stamp
+            if elapsed_time < timedelta(hours=8):
+                print(f"Using existing session token: {self.token}")
+                self.jainam_instance = XTS(api_key=self.apiKey, secret_key=self.secretKey, access_token=self.token)
+                return self.token
+            else:
+                print("Existing session token expired, logging in again.")
+        try:
+            temp_jainam_instance = XTS(api_key=self.apiKey, secret_key=self.secretKey)
+            result = temp_jainam_instance.login()
+            if result['type'] == 'success':
+                self.token = result['result']['token']
+                self.jainam_instance = XTS(api_key=self.apiKey, secret_key=self.secretKey, access_token=self.token)
+                self.save_session()
+                print(f"New token obtained: {self.token}")
+                return self.token
+            else:
+                print("Login failed:", result['description'])
+                return None
+        except Exception as error:
+            print("An error occurred during login:", error)
+            return None
+
+    def save_session(self):
+        """
+        Saves session token in folder credentials
+        """
+        try:
+            os.makedirs(os.path.dirname(self.session_file), exist_ok=True)
+            with open(self.session_file, 'w') as file:
+                data = {
+                    'token': self.token,
+                    'timestamp': datetime.now().isoformat()
+                }
+                json.dump(data, file, indent=4)
+                print(f"Session saved with token: {self.token}")
+        except PermissionError:
+            print(f"Permission denied: Unable to write to {self.session_file}")
+        except Exception as error:
+            print(f"An error occurred while saving the session: {error}")
+
+    def get_ltp_websocket(self, instrument):
+        """
+        :param instrument, exchange_to_sub_unsub = NFO or BFO
+        :return: ltp
+        uses angelone_websocket, if that fails then uses angelone, market_data api
+        """
+        self.subscribed_instruments_for_unsubscription.add(instrument)
+        success = self.websocket_client.subscribe([instrument], self.exchange_to_sub_unsub())
+        if success:
+            result = self.websocket_client.get_ltp_ws(instrument)
+            if result == 0 or result is None:
+                market_ltp = self.ltp_from_market_data([instrument])
+                symbol_ltp = market_ltp.get(instrument)
+                print("used market data due to no ltp from ws")
+                return symbol_ltp
+            print("using websocket for ltp")
+            return result
+        else:
+            market_ltp = self.ltp_from_market_data([instrument])
+            symbol_ltp = market_ltp.get(instrument)
+            return symbol_ltp
+
+    def ltp_from_market_data(self, instruments):
+        """
+        :param instruments, exchange_to_sub_unsub = NFO or BFO
+        :return: results: dictionary {instrument:ltp,....}
+        """
+        results = self.market_data.live_data_full_symbol_dict(instruments, self.exchange_to_sub_unsub())
+        print("used market data for opposite type instrument")
+        return results
+
+    def exchange_to_sub_unsub(self):
+        if self.exchange == 'NSE':
+            return 'NFO'
+        else:
+            return 'BFO'
+
+    def unsubsribe(self):
+        """
+        should be called at end of execution of strategy
+        """
+        success = self.websocket_client.unsubscribe(self.subscribed_instruments_for_unsubscription, self.exchange_to_sub_unsub())
+        if success:
+            print(f"unsubscription of {self.exchange_to_sub_unsub()} successful.")
+        else:
+            print(f"issue in unsubscription of {self.exchange_to_sub_unsub()} ")
+
+    def get_order_from_frontend(self, frontend_order, user_email):
+        """
+        gets the order data from the frontend and stores it in attributes: order_data, order_type, leg1_data, leg2_data
+        """
+        # Common data for both legs
+        entry_time = datetime.strptime(frontend_order['entryTime'], "%Y-%m-%dT%H:%M:%S")
+        exit_time = datetime.strptime(frontend_order['exitTime'], "%Y-%m-%dT%H:%M:%S")
+
+        # Leg 1
+        instrument= frontend_order['leg']['instrument']
+        order_type = frontend_order['leg']['orderType']
+        product_type = frontend_order['leg']['orderType2']
+        transaction_type = frontend_order['leg']['transactionType']
+        instrument_lot_size = get_lot_size(instrument)
+        lots = int(frontend_order['leg']['lots'])
+        quantity = lots * instrument_lot_size
+
+        max_loss = {
+            'type': frontend_order['maxLoss']['type'],
+            'value': float(frontend_order['maxLoss']['value'])
+        }
+        target = {
+            'type': frontend_order['target']['type'],
+            'value': float(frontend_order['target']['value'])
+        }
+
+        self.exchange = exchange_of_instrument(instrument)
+        self.order_data = {
+            'entryTime': entry_time,
+            'maxLoss': max_loss,
+            'target': target,
+            'exitTime': exit_time,
+            'lots': lots,
+        }
+        self.leg_data = {
+            'instrument': instrument,
+            'orderType': order_type,
+            'productType': product_type,
+            'quantity': quantity,
+            'transactionType': transaction_type
+        }
+        self.user_email = user_email
+        success, message = DbManager.save_frontend_order_controller2(
+            self.strategy_id,
+            self.leg_data,
+            self.user_email
+        )
+        if not success:
+            print(f"Failed to save order data: {message}")
+
+    def get_status(self):  # for frontend
+        """
+        being called by emit_strategy_status() in app per second to emit data to frontend via socket.io
+        """
+        return {
+            'leg_status': self.leg_status,
+            'leg_data': {
+                'instrument': self.leg_data.get('instrument'),
+                'orderType': self.leg_data.get('orderType'),
+                'productType': self.leg_data.get('productType'),
+                'quantity': self.leg_data.get('quantity')
+            },
+            'order_data': {
+                'entryTime': self.order_data['entryTime'].isoformat() if isinstance(self.order_data['entryTime'], datetime) else self.order_data['entryTime'],
+                'adjustment': self.order_data['adjustement'],
+                'adjustmentCycle': self.order_data['adjustmentCycle'],
+                'maxLoss': self.order_data['maxLoss'],
+                'target': self.order_data['target'],
+                'exitTime': self.order_data['exitTime'].isoformat() if isinstance(self.order_data['exitTime'], datetime) else self.order_data['exitTime'],
+                'lotsL1': self.order_data['lotsL1'],
+                'lotsL2': self.order_data['lotsL2']
+            },
+            'total_pnl': self.unrealized_pnl,
+            'email': self.user_email,
+            'entryPriceL1': self.entryPrice,
+            'exitPriceL1': next(iter(self.exit_price.get(self.leg_data.get('instrument'), {}).keys()), None)
+        }
+
+    def telegram_message(self, message):
+        try:
+            self.telegram.send_message(message)
+            logger.info(f"telegram message sent: {message}")
+        except Exception as error:
+            logger.error(f"Error in sending telegram message: {error}")
+
+    def start(self, data):
+        try:
+            if any(credential is None for credential in [self.token, self.apiKey, self.secretKey]):
+                print("Check login credentials.")
+                return "Check login credentials."
+            print("Preparing to start strategy")
+            self.get_order_from_frontend(data, user_email=data.get('useremail', 'test@gmail.com'))
+            if not self.leg_data:
+                print("Leg data is missing. Make sure to call get_order_from_frontend before starting the strategy.")
+                return "Leg data is missing. "
+
+            entry_time = self.order_data['entryTime']
+            while datetime.now() < entry_time:
+                time_left = entry_time - datetime.now()
+                print(f"Waiting to start. Time left: {time_left}")
+                time.sleep(1)
+
+            status1 = self.open_leg()
+            print(f"leg1 status>> {status1}")
+
+            if status1:
+                print("Both legs opened successfully.")
+            else:
+                print("Leg could not be opened.")
+                return "Leg could not be opened."
+        except Exception as e:
+            print(f"Error in execution of order: {e}")
+            self.cleanup()
+
+    def cleanup(self):
+        self.unsubsribe()
+        self.strategy_manager.remove_strategy(self.strategy_id)
+        logger.info("Strategy cleanup completed")
+
+    def open_leg(self):
+        if not self.leg_data:
+            print(f"Error: Missing leg data.")
+            return "Error: Missing leg data."
+        leg_order_id, leg_entry_price, status = self.place_order('SELL', **self.leg_data)
+        if status:
+            self.entryPrice = leg_entry_price
+            setattr(self, 'leg_status', 'open')
+            self.entry_price.setdefault(self.leg_data.get('instrument'), {})[leg_entry_price] = self.leg_data.get('quantity')
+            try:
+                success, message = DbManager.save_leg_controller2(self.strategy_id, self.user_email,
+                                                      self.leg_data, 'open', leg_entry_price, leg_order_id)
+                if not success:
+                    print(f"Failed to save opening data of leg {self.leg_data.get('instrument')}: {message}")
+            except Exception as e:
+                print(f"Failed to save opening data of leg{self.leg_data.get('instrument')}: {e}")
+            return True
+        return False
+
+    def closing_leg(self, leg_number):
+        if not self.leg_data:
+            print(f"Error: Missing leg data.")
+            return "Error: Missing leg data."
+        leg_order_id, leg_exit_price, status = self.place_order('BUY', **self.leg_data)
+        if status:
+            self.exitPrice = leg_exit_price
+            self.exit_price.setdefault(self.leg_data.get('instrument'), {})[leg_exit_price] = self.leg_data.get('quantity')
+            setattr(self, 'leg_status', 'closed')
+            try:
+                success, message = DbManager.save_leg(self.strategy_id, self.user_email, leg_number,
+                                                      self.leg_data, "close", leg_exit_price, leg_order_id)
+                self.leg_data.clear()
+                if not success:
+                    print(f"Failed to save closing data of leg{leg_number}: {message}")
+            except Exception as e:
+                print(f"Failed to save closing data of leg{leg_number}: {e}")
+            return True
+        return False
+
+    def place_order(self, transaction_type, instrument, order_type, product_type, quantity):
+        converted_instrument = convert_instrument_format(instrument)
+        if converted_instrument is None:
+            print(f"Failed to convert instrument format for {instrument}. Aborting order placement.")
+            return None, None
+        current_datetime = datetime.now().strftime("%Y%m%d%H%M%S%f")
+        unique_order_id = (instrument + current_datetime)[-18:]
+        order_data = {
+            "transactionType": transaction_type,
+            "tradingSymbol": converted_instrument,
+            "exchange": self.exchange,
+            "segment": "FO",
+            "orderType": order_type,
+            "productType": "NRML" if product_type == "NORMAL" else product_type,
+            "price": 0,
+            "quantity": int(quantity),
+            "discQuantity": 0,
+            "duration": "IOC",  # IOC, DAY
+            "stopLossPrice": 0,
+            "uniqueOrderId": unique_order_id
+        }
+        order = Order(**order_data)
+        max_retries = 2
+        for attempt in range(max_retries):
+            try:
+                result = self.jainam_instance.placeOrder(order=order, clientID="*****").to_dict()
+                print(result)
+                if result.get('status') == 0:
+                    order_id = result.get('orderId')
+                    time.sleep(0.1)
+                    status, entry_price = self.get_entry_price(order_id)
+                    print(f"Order placed for leg with ID: {order_id} and entry price: {entry_price}")
+                    return order_id, entry_price, status
+                elif result.get('status') == 1 and result.get('message') == "Token/Authorization not found":
+                    self.token = None
+                    self.times_stamp = None
+                    self.login()
+                    if attempt < max_retries - 1:
+                        continue
+                    else:
+                        print("Failed to place order after re-login attempt.")
+                        return None, None, False
+                else:
+                    print(f"Error placing order for leg: {result.get('message')}")
+                    return None, None, False
+            except Exception as error:
+                print("An error occurred while placing order for leg:", error)
+                return None, None, False
+
+    def get_entry_price(self, order_id):
+        """
+        calls orderbook to get entry/exit price, status is not called as it is unrealiable.
+        :param order_id
+        :return: boolean, entry/exit price
+        """
+        order_status = self.jainam_instance.getOrderBook(userID="*****")
+        order_status = order_status.to_dict()
+        order_book = order_status.get('orderBook', [])
+        for order in order_book:
+            if order.get('orderId') != order_id:
+                continue
+            status = order.get('orderStatus', '').lower()
+            if status in ['filled', 'ordered', 'success']:
+                entry_price = order.get('averagePrice')
+                return True, entry_price
+            else:
+                return False, None
+        return False, None
+
+    def update_pnl(self):
+        self.calculate_unrealized_pnl()
+        print(f"pnl : {self.unrealized_pnl}")
+
+    def calculate_unrealized_pnl(self):
+        unrealized_pnl = 0
+        try:
+            if self.leg_status == 'open':
+                current_price = self.get_ltp_websocket(self.leg_data['instrument'])
+                if not current_price:
+                    print("LTP not found for unrealized PNL")
+                else:
+                    unrealized_pnl = (float(self.entryPrice) - current_price) * float(self.leg_data['quantity'])
+                    log1 = {
+                        "timestamp": datetime.now().isoformat(),
+                        "entryPriceL1": self.entryPrice,
+                        "current_price": current_price,
+                        "leg1_qty": self.leg_data['quantity'],
+                        "unrealized_pnl1": unrealized_pnl
+                    }
+                    logger.info(f"Unrealized PNL Data: {json.dumps(log1)}")
+                    self.unrealized_pnl = unrealized_pnl
+            else:
+                logger.info("leg not open")
+        except Exception as e:
+            print(f"unrealized pnl issue: {e}")
+
+    def check_target_or_stoploss(self):
+        target = self.order_data['target']
+        max_loss = self.order_data['maxLoss']
+        if target['type'] == 'Percentage':
+            total_entry_value = float(self.entryPrice) * float(self.leg_data['quantity'])
+            target_value = total_entry_value * (target['value'] / 100)
+        else:  # MTM
+            target_value = target['value']
+        if max_loss['type'] == 'Percentage':
+            total_entry_value = float(self.entryPrice) * float(self.leg_data['quantity'])
+            max_loss_value = total_entry_value * (max_loss['value'] / 100)
+        else:  # MTM
+            max_loss_value = max_loss['value']
+        if self.unrealized_pnl <= -target_value or self.unrealized_pnl >= target_value:
+            logger.info(f"Target reached: Current PNL: {self.unrealized_pnl}, Target: ±{target_value}")
+            return True
+        elif self.unrealized_pnl <= -max_loss_value or self.unrealized_pnl >= max_loss_value:
+            logger.info(f"Stop loss reached: Current PNL: {self.unrealized_pnl}, Max Loss: ±{max_loss_value}")
+            return True
+        return False
+
+# converts symbol from frontend format(angelone) to the format required by the Jainam API
+def convert_instrument_format(instrument):
+    if instrument.startswith("SENSEX"):
+        return instrument
+    month_map = {
+        'JAN': '1', 'FEB': '2', 'MAR': '3', 'APR': '4',
+        'MAY': '5', 'JUN': '6', 'JUL': '7', 'AUG': '8',
+        'SEP': '9', 'OCT': '10', 'NOV': '11', 'DEC': '12'
+    }
+    last_expiry_days = {
+        'BANKNIFTY': 'wednesday',
+        'NIFTY': 'thursday',
+        'FINNIFTY': 'tuesday',
+        'SENSEX': 'friday',
+        'default': 'thursday'
+    }
+    def get_last_expiry_date(expiry_year, expiry_month, day_name):
+        last_day = datetime(expiry_year, expiry_month + 1, 1) - timedelta(days=1)
+        while last_day.strftime('%A').lower() != day_name:
+            last_day -= timedelta(days=1)
+        return last_day
+    try:
+        date_pattern = r'(\d{2})([A-Z]{3})(\d{2})'
+        match = re.search(date_pattern, instrument)
+        if not match:
+            raise ValueError(f"Could not find date pattern in instrument: {instrument}")
+        day, month, year = match.groups()
+        date_start = instrument.index(match.group())
+        symbol = instrument[:date_start]
+        strike_price_and_type = instrument[date_start + 7:]
+        option_type = strike_price_and_type[-2:]
+        strike_price = strike_price_and_type[:-2]
+        month_num = int(month_map[month.upper()])
+        year_num = int('20' + year)
+        day_num = int(day)
+        last_expiry_day_name = last_expiry_days.get(symbol, last_expiry_days['default'])
+        last_expiry_date = get_last_expiry_date(year_num, month_num, last_expiry_day_name)
+        if datetime(year_num, month_num, day_num) == last_expiry_date:
+            new_format = f"{symbol}{year}{month.upper()}{strike_price}{option_type}"
+        else:
+            new_format = f"{symbol}{year}{month_num}{day}{strike_price}{option_type}"
+        return new_format
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}")
+        return None
+
+# get the lot size of the instrument from the database(angelone table)
+def get_lot_size(instrument):
+    try:
+        with sqlite3.connect(db_filename) as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT DISTINCT LotSize FROM angelOne_scrip_data WHERE Symbol = ?", (instrument,))
+            result = cursor.fetchone()
+        if result:
+            lot_size = result[0]
+            logger.info(f"{instrument} lot size: {lot_size}")
+            return int(lot_size)
+        else:
+            logger.info(f"No symbol found for token {instrument}")
+            return ""
+    except sqlite3.Error as e:
+        logger.error(f"Database error: {e}")
+        return ""
+
+def exchange_of_instrument(instrument):
+    if instrument.startswith("SENSEX"):
+        return "BSE"
+    else:
+        return "NSE"
