@@ -266,11 +266,11 @@ def start_strategy():
 
     strategy_id = str(uuid.uuid4())
 
-    # cycle_started = strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
-    # if cycle_started:
-    #     return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
-    # else:
-    #     return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
+    cycle_started = strategy_manager.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
+    if cycle_started:
+        return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
+    else:
+        return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
 
 @app.route('/jainam/stop-strategy', methods=['POST'])
 def stop_strategy():
@@ -319,7 +319,7 @@ def stop_strategy_controller2():
 def emit_strategy_status():
     while True:
         try:
-            print("emiting controller 111111")
+            # print("emiting controller 111111")
             for strategy_id, strategy in strategy_manager.strategies.items():
                 status = strategy['strategy'].get_status()
                 socketio.emit('strategy_update', {
@@ -333,7 +333,7 @@ def emit_strategy_status():
 def emit_strategy_status_controller2():
     while True:
         try:
-            print("emiting contorller 22222222")
+            # print("emiting contorller 22222222")
             for strategy_id, strategy in strategy_manager_controller2.strategies.items():
                 status = strategy['strategy'].get_status()
                 socketio.emit('strategy_update_controller2', {
@@ -404,5 +404,5 @@ if __name__ == '__main__':
         print("Shutting down...")
         websocket_thread.join()
         flask_thread.join()
-        db_update_thread.join()
+        # db_update_thread.join()
 
