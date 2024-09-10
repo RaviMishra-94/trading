@@ -196,12 +196,12 @@ function initializeSocket() {
     });
 
     socket.on('strategy_update', (data) => {
-        console.log('Received strategy update:', data);
+//        console.log('Received strategy update:', data);
         updateStrategyData(data);
     });
 
     socket.on('strategy_update_controller2', (data) => {
-        console.log('Received Controller 2 strategy update:', data);
+//        console.log('Received Controller 2 strategy update:', data);
         updateController2StrategyData(data);
     });
 
@@ -215,7 +215,7 @@ function initializeSocket() {
 }
 
 function updateStrategyData(data) {
-    console.log('Updating strategy data:', data);
+//    console.log('Updating strategy data:', data);
     const { strategy_id, status } = data;
     strategies[strategy_id] = status;
     updateStrategiesTable();
@@ -437,7 +437,7 @@ function initializeFormSubmission() {
                 exitTime: rawData.exitTime
             };
 
-            console.log('Structured form data:', data);
+//            console.log('Structured form data:', data);
 
             try {
                 const response = await fetch('/jainam/start-strategy', {
@@ -582,10 +582,6 @@ document.addEventListener('click', async (e) => {
 });
 
 // controller2 js
-//socket.on('strategy_update_controller2', (data) => {
-//    console.log('Received Controller 2 strategy update:', data);
-//    updateController2StrategyData(data);
-//});
 
 function initializeController2() {
     initializeController2FormSubmission();
@@ -834,7 +830,7 @@ async function handleController2StrategyAction(action, strategyId) {
 }
 
 function updateController2StrategyData(data) {
-    console.log('Updating Controller 2 strategy data:', data);
+//    console.log('Updating Controller 2 strategy data:', data);
     const { strategy_id, status } = data;
     controller2Strategies[strategy_id] = status;
     updateController2Table();
@@ -850,8 +846,8 @@ function updateController2Table() {
     thead.innerHTML = `
         <tr>
             <th class="text-center">Sr.</th>
-            <th>Status</th>
             <th>Instrument</th>
+            <th>Buy/Sell</th>
             <th>QTY</th>
             <th>Entry Price</th>
             <th>Max Loss</th>
@@ -868,8 +864,8 @@ function updateController2Table() {
         row.setAttribute('data-strategy-id', strategyId);
         row.innerHTML = `
             <td class="text-center">${index + 1}</td>
-            <td>${status.leg_status}</td>
             <td>${status.leg_data.instrument}</td>
+            <td class="text-center">${status.leg_data.transactionType}</td>
             <td class="text-center">${status.leg_data.quantity}</td>
             <td class="text-center">${status.entryPrice}</td>
             <td class="text-center">${status.order_data.maxLoss.value} ${status.order_data.maxLoss.type}</td>

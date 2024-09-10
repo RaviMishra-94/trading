@@ -389,7 +389,7 @@ if __name__ == '__main__':
     flask_thread.start()
 
     socketio.start_background_task(emit_strategy_status)
-    # socketio.start_background_task(emit_strategy_status_controller2)
+    socketio.start_background_task(emit_strategy_status_controller2)
 
     websocket_thread = Thread(target=start_websocket_client)
     websocket_thread.start()

@@ -295,6 +295,8 @@ class Controller2:
         except Exception as e:
             print(f"Error during cycling: {e}")
         finally:
+            if self.leg_status == 'open':
+                self.close_open_positions()
             self.cleanup()
             return False
 
@@ -328,8 +330,12 @@ class Controller2:
             setattr(self, 'leg_status', 'open')
             self.entry_price.setdefault(self.leg_data.get('instrument'), {})[leg_entry_price] = self.leg_data.get('quantity')
             try:
-                success, message = DbManager.save_leg_controller2(self.strategy_id, self.user_email,
-                                                      self.leg_data, 'open', leg_entry_price, leg_order_id)
+                success, message = DbManager.save_leg_controller2(self.strategy_id,
+                                                                  self.user_email,
+                                                                  self.leg_data,
+                                                                  self.leg_data.get('transactionType'),
+                                                                  leg_entry_price,
+                                                                  leg_order_id)
                 if not success:
                     print(f"Failed to save opening data of leg {self.leg_data.get('instrument')}: {message}")
             except Exception as e:
@@ -337,25 +343,31 @@ class Controller2:
             return True
         return False
 
-    def closing_leg(self, leg_number):
-        if not self.leg_data:
-            print(f"Error: Missing leg data.")
-            return "Error: Missing leg data."
-        leg_order_id, leg_exit_price, status = self.place_order('BUY', **self.leg_data)
-        if status:
-            self.exitPrice = leg_exit_price
-            self.exit_price.setdefault(self.leg_data.get('instrument'), {})[leg_exit_price] = self.leg_data.get('quantity')
-            setattr(self, 'leg_status', 'closed')
-            try:
-                success, message = DbManager.save_leg(self.strategy_id, self.user_email, leg_number,
-                                                      self.leg_data, "close", leg_exit_price, leg_order_id)
-                self.leg_data.clear()
-                if not success:
-                    print(f"Failed to save closing data of leg{leg_number}: {message}")
-            except Exception as e:
-                print(f"Failed to save closing data of leg{leg_number}: {e}")
-            return True
-        return False
+    def close_open_positions(self):
+        if self.leg_status == 'open':
+            opposite_transaction = 'SELL' if self.leg_data['transactionType'] == 'BUY' else 'BUY'
+            close_order = self.leg_data.copy()
+            close_order['transactionType'] = opposite_transaction
+            order_id, exit_price, status = self.place_order(**close_order)
+            if status:
+                self.exitPrice = exit_price
+                self.leg_status = 'closed'
+                self.exit_price.setdefault(self.leg_data.get('instrument'), {})[exit_price] = close_order.get(
+                    'quantity')
+                try:
+                    success, message = DbManager.save_leg_controller2(self.strategy_id,
+                                                                      self.user_email,
+                                                                      close_order,
+                                                                      opposite_transaction,
+                                                                      exit_price,
+                                                                      order_id
+                                                                    )
+                    if not success:
+                        print(f"Failed to save closing data of leg {close_order.get('instrument')}: {message}")
+                except Exception as e:
+                    print(f"Failed to save closing data of leg {close_order.get('instrument')}: {e}")
+            else:
+                print(f"Failed to close position for {close_order.get('instrument')}")
 
     def place_order(self, transactionType, instrument, orderType, productType, quantity):
         converted_instrument = convert_instrument_format(instrument)
