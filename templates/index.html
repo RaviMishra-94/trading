@@ -38,6 +38,7 @@
     </style>
     <script>
         let currentUserEmail = '{{ current_user.email }}';
+        let initialContent = '{{ initial_content }}';
     </script>
 </head>
 <body>
@@ -81,5 +82,14 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.1.3/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
     <script src="/static/js/app.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            if (initialContent) {
+                loadContent(initialContent);
+            } else {
+                loadContent('home');
+            }
+        });
+    </script>
 </body>
 </html>

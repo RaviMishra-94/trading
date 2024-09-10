@@ -172,7 +172,7 @@ async function checkAuth() {
         if (data.authenticated) {
             isAuthenticated = true;
             user = data.user;
-            loadContent('home');
+            await loadContent('home');
         } else {
             window.location.href = '/login';
         }
@@ -576,10 +576,10 @@ document.addEventListener('click', async (e) => {
 });
 
 // controller2 js
-socket.on('strategy_update_controller2', (data) => {
-    console.log('Received Controller 2 strategy update:', data);
-    updateController2StrategyData(data);
-});
+//socket.on('strategy_update_controller2', (data) => {
+//    console.log('Received Controller 2 strategy update:', data);
+//    updateController2StrategyData(data);
+//});
 
 let controller2Strategies = {};
 
