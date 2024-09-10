@@ -6,6 +6,7 @@ let socket = null;
 let strategies = {};
 let strategyChart = null;
 let pnlData = null;
+let controller2Strategies = {};
 
 // Function to initialize the bar chart
 function initializeBarChart() {
@@ -197,6 +198,11 @@ function initializeSocket() {
     socket.on('strategy_update', (data) => {
         console.log('Received strategy update:', data);
         updateStrategyData(data);
+    });
+
+    socket.on('strategy_update_controller2', (data) => {
+        console.log('Received Controller 2 strategy update:', data);
+        updateController2StrategyData(data);
     });
 
     socket.on('disconnect', () => {
@@ -580,8 +586,6 @@ document.addEventListener('click', async (e) => {
 //    console.log('Received Controller 2 strategy update:', data);
 //    updateController2StrategyData(data);
 //});
-
-let controller2Strategies = {};
 
 function initializeController2() {
     initializeController2FormSubmission();

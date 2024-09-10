@@ -300,12 +300,12 @@ def start_strategy_controller2():
         return jsonify({'status': 'error', 'message': 'Invalid time format. Use %Y-%m-%dT%H:%M:%S '}), 400
 
     strategy_id = str(uuid.uuid4())
-    #
-    # cycle_started = strategy_manager_controller2.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
-    # if cycle_started:
-    #     return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
-    # else:
-    #     return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
+
+    cycle_started = strategy_manager_controller2.create_and_start_strategy(strategy_id, data.get('useremail', 'test@gmail.com'), data)
+    if cycle_started:
+        return jsonify({'status': 'Strategy created and cycle started successfully', 'strategy_id': strategy_id})
+    else:
+        return jsonify({'status': 'Strategy created but cycle failed to start', 'strategy_id': strategy_id})
 
 @app.route('/jainam/stop-controller2', methods=['POST'])
 def stop_strategy_controller2():
@@ -330,19 +330,19 @@ def emit_strategy_status():
             print(f"Error in emit_strategy_status: {str(e)}")
         time.sleep(1)
 
-# def emit_strategy_status_controller2():
-#     while True:
-#         try:
-#             # print("emiting contorller 22222222")
-#             for strategy_id, strategy in strategy_manager_controller2.strategies.items():
-#                 status = strategy['strategy'].get_status()
-#                 socketio.emit('strategy_update_controller2', {
-#                     'strategy_id': strategy_id,
-#                     'status': status
-#                 })
-#         except Exception as e:
-#             print(f"Error in emit_strategy_status_controller2: {str(e)}")
-#         time.sleep(1)
+def emit_strategy_status_controller2():
+    while True:
+        try:
+            # print("emiting contorller 22222222")
+            for strategy_id, strategy in strategy_manager_controller2.strategies.items():
+                status = strategy['strategy'].get_status()
+                socketio.emit('strategy_update_controller2', {
+                    'strategy_id': strategy_id,
+                    'status': status
+                })
+        except Exception as e:
+            print(f"Error in emit_strategy_status_controller2: {str(e)}")
+        time.sleep(1)
 
 def schedule_database_updates():
     while True:
