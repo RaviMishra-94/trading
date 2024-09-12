@@ -19,10 +19,10 @@ import time
 import uuid
 import os
 
-#
-# print("strarting updating jainam and angelone token db")
-# update_database()
-# print("finished updating jainam and angelone token db")
+
+print("strarting updating jainam and angelone token db")
+update_database()
+print("finished updating jainam and angelone token db")
 
 db_filename = os.path.join(os.path.dirname(__file__), 'core', 'scrip_master.db')
 
