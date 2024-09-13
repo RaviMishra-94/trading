@@ -20,10 +20,6 @@ import uuid
 import os
 
 
-print("strarting updating jainam and angelone token db")
-update_database()
-print("finished updating jainam and angelone token db")
-
 db_filename = os.path.join(os.path.dirname(__file__), 'core', 'scrip_master.db')
 
 app = Flask(__name__)
@@ -383,6 +379,14 @@ def handle_disconnect():
 def start_websocket_client():
     websocket_client.connect()
 
+def update_db():
+    try:
+        print("strarting updating jainam and angelone token db")
+        update_database()
+        print("finished updating jainam and angelone token db")
+    except Exception as e:
+        print(f"db not updated{e}")
+
 
 if __name__ == '__main__':
     flask_thread = Thread(target=app.run, kwargs={'port': 5000})
@@ -393,6 +397,8 @@ if __name__ == '__main__':
 
     websocket_thread = Thread(target=start_websocket_client)
     websocket_thread.start()
+
+    update_db()
 
     # db_update_thread = Thread(target=schedule_database_updates)
     # db_update_thread.start()

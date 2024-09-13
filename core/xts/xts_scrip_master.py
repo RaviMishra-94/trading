@@ -6,11 +6,17 @@ import os
 
 import requests
 from logzero import logger
+from datetime import datetime, timedelta
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 _db_filename = os.path.join(script_dir, '../scrip_master.db')
 csv_filename_cm = os.path.join(script_dir, 'xts_scrip_cm.csv')  #equity scrips
 csv_filename_fo = os.path.join(script_dir, 'xts_scrip_fo.csv')  #futures and options scrips
+
+root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+credentials_dir = os.path.join(root_dir, 'credentials')
+session_file = os.path.join(credentials_dir, 'session.json')
+credentials_file = os.path.join(credentials_dir, 'creds.json')
 
 _base_url = "http://ctrade.jainam.in:3001"
 _url = "/apimarketdata/instruments/master"
@@ -95,14 +101,32 @@ INSERT_DATA_QUERY_FO = '''
 
 CLEAR_TABLE_QUERY_FO = 'DELETE FROM {tableName};'.format(tableName=TABLE_NAME_FO)
 
+def load_session():
+    """
+    loads session token from the session file, if expired or not present, logs in again
+    session file and login credentials are in folder credentials
+    """
+    try:
+        with open(session_file) as file:
+            data = json.load(file)
+            token = data.get('token')
+            return token
+    except FileNotFoundError:
+        print(f"Session file not found at {session_file}")
+    except json.JSONDecodeError:
+        print(f"Error decoding JSON from the session file at {session_file}")
+    except KeyError as e:
+        print(f"Missing key in the session file: {e}")
+    return None
 
 def _getMasterScrip(filename, exchangeSegmentList):
+    token = load_session()
     params = {
         "exchangeSegmentList": exchangeSegmentList
     }
     headers = {
         'Content-Type': "application/json",
-        'Authorization': os.getenv("JAINAM_ACCESS_TOKEN")
+        'Authorization': token
     }
     url = _base_url + _url
     response = requests.request("POST", url, data=json.dumps(params), headers=headers)
