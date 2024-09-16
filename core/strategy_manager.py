@@ -3,12 +3,11 @@ from .strategy import Strategy
 from logzero import logger
 
 class StrategyManager:
-    def __init__(self, websocket_client):
-        self.websocket_client = websocket_client
+    def __init__(self):
         self.strategies = {}
 
     def create_and_start_strategy(self, strategy_id, user_email, data):
-        strategy = Strategy(self.websocket_client, self, strategy_id)
+        strategy = Strategy(self, strategy_id)
         self.strategies[strategy_id] = {
             'strategy': strategy,
             'user_email': user_email,

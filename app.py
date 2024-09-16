@@ -1,6 +1,5 @@
 # app.py
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory, flash
-from core.websocket_angelone_FnO.websocket_angelone_FnO import WebsocketLoginManager, AngelWebSocketClient
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from core.strategy_manager_controller2 import StrategyManagerController2
 from core.master_scripmaster import update_database
@@ -10,8 +9,10 @@ from flask_socketio import SocketIO
 from bson.objectid import ObjectId
 from urllib.parse import urlencode
 from flask_pymongo import PyMongo
+from multiprocessing import Process
 from threading import Thread
 from core.pnl.pnl import Pnl
+import websocket_server
 from typing import Set
 import requests
 import sqlite3
@@ -230,10 +231,9 @@ def get_matching_names(symbol: str) -> Set[str]:
 ########## above is the code for login and authentication ##########
 ########## below is the code for strategy execution and emiting data to frontend ##########
 
-login_manager = WebsocketLoginManager()
-websocket_client = AngelWebSocketClient(login_manager)
-strategy_manager = StrategyManager(websocket_client)
-strategy_manager_controller2 = StrategyManagerController2(websocket_client)
+strategy_manager = StrategyManager()
+strategy_manager_controller2 = StrategyManagerController2()
+
 
 @app.route('/jainam/start-strategy', methods=['POST'])
 def start_strategy():
@@ -345,8 +345,8 @@ def schedule_database_updates():
         now = datetime.now()
         current_time = now.time()
         update_windows = [
-            (datetime.strptime("09:00", "%H:%M").time(), datetime.strptime("09:20", "%H:%M").time()),
-            (datetime.strptime("15:00", "%H:%M").time(), datetime.strptime("15:20", "%H:%M").time())
+            (datetime.strptime("08:40", "%H:%M").time(), datetime.strptime("09:00", "%H:%M").time()),
+            (datetime.strptime("15:40", "%H:%M").time(), datetime.strptime("16:00", "%H:%M").time())
         ]
         for start, end in update_windows:
             if start <= current_time <= end:
@@ -376,8 +376,6 @@ def handle_connect():
 def handle_disconnect():
     print("Client disconnected")
 
-def start_websocket_client():
-    websocket_client.connect()
 
 def update_db():
     try:
@@ -395,20 +393,16 @@ if __name__ == '__main__':
     socketio.start_background_task(emit_strategy_status)
     socketio.start_background_task(emit_strategy_status_controller2)
 
-    websocket_thread = Thread(target=start_websocket_client)
-    websocket_thread.start()
-
     update_db()
 
-    # db_update_thread = Thread(target=schedule_database_updates)
-    # db_update_thread.start()
+    db_update_thread = Thread(target=schedule_database_updates)
+    db_update_thread.start()
 
     try:
         while True:
             pass
     except KeyboardInterrupt:
         print("Shutting down...")
-        websocket_thread.join()
         flask_thread.join()
-        # db_update_thread.join()
+        db_update_thread.join()
 

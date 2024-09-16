@@ -1,10 +1,9 @@
 # websocket_angelone_FnO.py
 from SmartApi.smartWebSocketV2 import SmartWebSocketV2
-from core.market_data.market_data import GetMarketData
+from flask import Flask, jsonify, request
 from SmartApi.smartConnect import SmartConnect
 from core.comms.telegram.telegram import AlertBot
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
 from logzero import logger
 from typing import List
 import threading
@@ -14,8 +13,11 @@ import time
 import json
 import os
 
+app = Flask(__name__)
+
 script_dir = os.path.dirname(os.path.abspath(__file__))
-db_filename = os.path.join(script_dir, '..', 'scrip_master.db')
+db_filename = os.path.join(script_dir, 'core', 'scrip_master.db')
+
 
 class WebsocketLoginManager:
     def __init__(self):
@@ -38,7 +40,7 @@ class WebsocketLoginManager:
         with open(file_path, "r") as file:
             credentials = json.load(file)
         return credentials
-    
+
     def save_session(self, session_data):
         session_data['timestamp'] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S%z")
         file_path = os.path.join(self.websocket_data_dir, self.session_file)
@@ -77,6 +79,7 @@ class WebsocketLoginManager:
             logger.error(f"An error occurred during login: {error}")
             return False
 
+
 class AngelWebSocketClient:
     def __init__(self, login_manager: WebsocketLoginManager):
         self.login_manager = login_manager
@@ -90,11 +93,8 @@ class AngelWebSocketClient:
         self.is_running = False
         self.latest_prices = {}
         self.subscribed_instruments = set()
-        self.market_data = GetMarketData()
         self.last_telegram_message_time = 0
         self.last_reset_date = None
-        self.is_connected = False
-        self.connection_event = threading.Event()
         self.setup_websocket()
 
     def setup_websocket(self):
@@ -109,28 +109,15 @@ class AngelWebSocketClient:
 
     def on_open(self, wsapp):
         logger.info("WebSocket connection opened.")
-        self.is_connected = True
-        self.connection_event.set()
 
     def on_close(self):
         logger.info("WebSocket connection closed.")
-        self.is_connected = False
-        self.connection_event.clear()
 
     def on_error(self, wsapp, error):
         self.latest_prices.clear()
         self.subscribed_instruments.clear()
-        self.is_connected = False
-        self.connection_event.clear()
         logger.error(f"WebSocket error: {error}")
         self.telegram_msg(str(error))
-        try:
-            logger.info(f"starting to restart websocket on_error:{error}")
-            self.connect_again('on_error')
-            time.sleep(2)
-            logger.info(f"finished to restart websocket on_error:{error}")
-        except Exception as e:
-            print(f"could not connect_again{e}")
 
     def connect(self):
         if not self.sws:
@@ -139,9 +126,6 @@ class AngelWebSocketClient:
         self.sws.connect()
         time.sleep(1)
 
-    def wait_for_connection(self, timeout=None):
-        return self.connection_event.wait(timeout=timeout)
-
     def disconnect(self):
         self.is_running = False
         if self.sws:
@@ -149,29 +133,9 @@ class AngelWebSocketClient:
         logger.info("AngelWebSocketClient disconnected")
         self.latest_prices.clear()
         self.subscribed_instruments.clear()
-        try:
-            logger.info("starting to restart websocket due to disconnect")
-            self.connect_again('disconnect')
-            time.sleep(2)
-            logger.info("finished to restart websocket due to disconnect")
-        except Exception as e:
-            print(f"could not connect_again{e}")
 
     def on_data(self, wsapp, message):
-        # print(message)
-        # message = None
         try:
-            if message is None or message == "":
-                self.latest_prices.clear()
-                self.subscribed_instruments.clear()
-                try:
-                    logger.info("starting to restart websocket in on_data due to message = None")
-                    self.connect_again('on_data')
-                    time.sleep(2)
-                    logger.info("finished to restart websocket in on_data due to message = None")
-                except Exception as e:
-                    print(f"could not connect_again{e}")
-
             data = json.loads(message) if isinstance(message, str) else message
             transformed_data = transform_market_data(data)
             self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
@@ -180,44 +144,13 @@ class AngelWebSocketClient:
         except Exception as e:
             logger.error(f"Error processing message: {str(e)}")
 
-    def connect_again(self, called_by):
-        logger.info(f"Attempting to re-login and reconnect...called by:{called_by}")
-        self.login_manager.login()
-        self.api_key = self.login_manager.apiKey
-        self.client_code = self.login_manager.client_code
-        self.auth_token = self.login_manager.auth_token
-        self.feed_token = self.login_manager.feed_token
-        self.sws = None
-        self.is_running = False
-        self.latest_prices.clear()
-        self.subscribed_instruments.clear()
-        self.setup_websocket()
-        self.connect()
-        logger.info(f"Finished re-login and reconnect. called_by:{called_by}")
-        time.sleep(2)
-
-    def get_latest_price(self):
-        return self.latest_prices
-
-    def get_ltp_ws(self, symbol):
-        result = self.latest_prices.get(symbol, 0)
-        # print(f" get_ltp_ws = {symbol} : {result}")
-        return result
-
-    def market_data_fetcher(self, symbols, exchange):
-        dict_prices = self.market_data.live_data_full_symbol_dict(symbols, exchange)
-        self.latest_prices = dict_prices
-
-    def check_and_reset_subscriptions(self):
-        ist = ZoneInfo("Asia/Kolkata")
-        now = datetime.now(ist)
-        reset_time = now.replace(hour=9, minute=16, second=0, microsecond=0)
-
-        if self.last_reset_date is None or now.date() > self.last_reset_date:
-            if now.time() >= reset_time.time():
-                self.subscribed_instruments.clear()
-                self.last_reset_date = now.date()
-                logger.info(f"Cleared subscribed_instruments at {now}")
+    def get_ltp(self, symbol: str) -> dict:
+        self.subscribed_instruments.add(symbol)
+        time.sleep(0.1)
+        ltp = self.latest_prices.get(symbol)
+        if ltp is None:
+            return {"error": "LTP not available"}
+        return ltp
 
     def subscribe(self, symbols: list, exchange: str, mode: int = 1) -> bool:
         """
@@ -235,7 +168,6 @@ class AngelWebSocketClient:
             logger.info("WebSocket not connected. Connecting now...")
             self.connect()
             time.sleep(2)
-        self.check_and_reset_subscriptions()
         missing_instruments = [i for i in symbols if i not in self.subscribed_instruments]
         if missing_instruments:
             try:
@@ -255,15 +187,6 @@ class AngelWebSocketClient:
                 self.latest_prices.clear()
                 self.subscribed_instruments.clear()
                 self.telegram_msg(str(e))
-                self.market_data_fetcher(symbols, exchange)
-                self.is_connected = False
-                self.connection_event.clear()
-                try:
-                    logger.info(f"starting to restart websocket in subscribe:{str(e)}")
-                    self.connect_again('subsribe')
-                    time.sleep(2)
-                except Exception as e:
-                    print(f"could not connect_again{e}")
                 return False
         else:
             # logger.info(f"Already subscribed to {symbols}")
@@ -273,7 +196,7 @@ class AngelWebSocketClient:
         current_time = time.time()
         if current_time - self.last_telegram_message_time >= 60:
             try:
-                self.telegram.send_message(message)
+                self.telegram.send_message(f"please restart websocket_server.py {message}")
                 self.last_telegram_message_time = current_time
                 logger.info(f"telegram message sent: {message}")
             except Exception as error:
@@ -300,6 +223,7 @@ class AngelWebSocketClient:
             logger.error(f"Error unsubscribing from {symbols}: {str(e)}")
             return False
 
+
 def _get_exchange_type(exchange: str) -> int:
     exchange_types = {
         "NSE": 1,
@@ -312,12 +236,14 @@ def _get_exchange_type(exchange: str) -> int:
     }
     return exchange_types.get(exchange.upper(), 1)
 
+
 def _get_token_list(symbols: list) -> List[str]:
     tokens = get_token_from_symbol_fno(symbols)
     if not tokens:
         logger.error(f"No tokens found for symbol: {symbols}")
         return []
     return tokens
+
 
 def get_token_from_symbol_fno(symbols: List[str]) -> List[str]:
     try:
@@ -332,7 +258,8 @@ def get_token_from_symbol_fno(symbols: List[str]) -> List[str]:
     except sqlite3.Error as e:
         logger.error(f"Database error: {e}")
         return []
-    
+
+
 def get_symbol_from_token_fno(tokens: str) -> str:
     try:
         with sqlite3.connect(db_filename) as conn:
@@ -348,6 +275,7 @@ def get_symbol_from_token_fno(tokens: str) -> str:
     except sqlite3.Error as e:
         logger.error(f"Database error: {e}")
         return ""
+
 
 def transform_market_data(data):
     exchange_map = {
@@ -372,8 +300,57 @@ def transform_market_data(data):
     }
     return transformed_data
 
+
 def get_exchange_from_symbol(instrument):
     if instrument.startswith("SENSEX"):
         return "BFO"
     else:
         return "NFO"
+
+
+login_manager = WebsocketLoginManager()
+angel_websocket = AngelWebSocketClient(login_manager)
+
+
+@app.route('/get-ltp', methods=['POST'])
+def get_ltp():
+    data = request.json
+    symbol = data.get('symbol')
+    exchange = data.get('exchange')
+
+    if not symbol or not exchange:
+        return jsonify({"error": "Symbol and exchange are required"}), 400
+
+    success = angel_websocket.subscribe([symbol], exchange)
+    if not success:
+        return jsonify({"error": "Failed to subscribe"}), 500
+
+    result = angel_websocket.get_ltp(symbol)
+    if result is None:
+        return jsonify({"error": "Failed to get LTP"}), 500
+    return jsonify({symbol: result})
+
+
+@app.route('/unsubscribe', methods=['POST'])
+def unsubscribe():
+    data = request.json
+    symbol = data.get('symbol')
+    exchange = data.get('exchange')
+    if not symbol or not exchange:
+        return jsonify({"error": "Symbol and exchange are required"}), 400
+    success = angel_websocket.unsubscribe([symbol], exchange)
+    if success:
+        return jsonify({"message": f"Unsubscribed from {symbol} on {exchange}"})
+    else:
+        return jsonify({"error": "Failed to unsubscribe"}), 500
+
+
+def run_websocket():
+    angel_websocket.connect()
+
+
+if __name__ == '__main__':
+    websocket_thread = threading.Thread(target=run_websocket)
+    websocket_thread.start()
+
+    app.run(host='0.0.0.0', port=5001)

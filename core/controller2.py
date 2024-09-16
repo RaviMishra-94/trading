@@ -1,25 +1,24 @@
-# controller.py
+# controller2.py
 from .market_data.market_data import GetMarketData
 from core.comms.telegram.telegram import AlertBot
 from datetime import datetime, timedelta
 from .common.db_manager import DbManager
 from .xts.xts import XTS, Order
-from threading import Event
 from logzero import logger
-from typing import Set
+import requests
 import sqlite3
 import json
 import time
 import re
 import os
+import pytz
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'scrip_master.db')
 
 
 class Controller2:
-    def __init__(self, websocket_client, strategy_manager, strategy_id):
-        self.websocket_client = websocket_client
+    def __init__(self, strategy_manager, strategy_id):
         self.market_data = GetMarketData()
         self.telegram = AlertBot()
         self.strategy_manager = strategy_manager
@@ -49,6 +48,7 @@ class Controller2:
         self.subscribed_instruments_for_unsubscription = set()
         self.load_session()
         self.login()
+        self.websocket_url = "http://localhost:5001"
 
     def load_credentials(self):
         try:
@@ -120,27 +120,46 @@ class Controller2:
         except Exception as error:
             print(f"An error occurred while saving the session: {error}")
 
+    def get_ltp(self, instrument):
+        """
+        Fetches the LTP directly from the WebSocket server with a fallback to market data
+        """
+        ltp_data = self.get_ltp_websocket(instrument)
+        if ltp_data is None:
+            logger.warning(f"No data received from WebSocket for {instrument}. Falling back to backup method.")
+            return self.get_ltp_backup(instrument)
+        ltp = ltp_data.get(instrument)
+        if ltp is None or ltp == 0:
+            return self.get_ltp_backup(instrument)
+        return ltp
+
     def get_ltp_websocket(self, instrument):
         """
-        :param instrument, exchange_to_sub_unsub = NFO or BFO
-        :return: ltp
-        uses angelone_websocket, if that fails then uses angelone, market_data api
+        Fetches LTP from the WebSocket server
+        :param instrument: Instrument symbol
+        :return: Dictionary with LTP data or None if there's an error
         """
         self.subscribed_instruments_for_unsubscription.add(instrument)
-        success = self.websocket_client.subscribe([instrument], self.exchange_to_sub_unsub())
-        if success:
-            result = self.websocket_client.get_ltp_ws(instrument)
-            if result == 0 or result is None:
-                market_ltp = self.ltp_from_market_data([instrument])
-                symbol_ltp = market_ltp.get(instrument)
-                print("used market data due to no ltp from ws")
-                return symbol_ltp
-            print("using websocket for ltp")
+        params = {
+            "symbol": instrument,
+            "exchange": self.exchange_to_sub_unsub()
+        }
+        try:
+            response = requests.post(f"{self.websocket_url}/get-ltp", json=params)
+            response.raise_for_status()
+            result = response.json()
+            if "error" in result:
+                logger.error(f"Error fetching LTP: {result['error']}")
+                return None
             return result
-        else:
-            market_ltp = self.ltp_from_market_data([instrument])
-            symbol_ltp = market_ltp.get(instrument)
-            return symbol_ltp
+        except requests.RequestException as e:
+            logger.error(f"Error connecting to WebSocket server: {e}")
+            return None
+
+    def get_ltp_backup(self, instrument):
+        market_ltp = self.ltp_from_market_data([instrument])
+        symbol_ltp = market_ltp.get(instrument)
+        return symbol_ltp
 
     def ltp_from_market_data(self, instruments):
         """
@@ -157,15 +176,21 @@ class Controller2:
         else:
             return 'BFO'
 
-    def unsubsribe(self):
+    def unsubscribe(self):
         """
-        should be called at end of execution of strategy
+        Should be called at the end of execution of strategy
         """
-        success = self.websocket_client.unsubscribe(self.subscribed_instruments_for_unsubscription, self.exchange_to_sub_unsub())
-        if success:
-            print(f"unsubscription of {self.exchange_to_sub_unsub()} successful.")
-        else:
-            print(f"issue in unsubscription of {self.exchange_to_sub_unsub()} ")
+        for instrument in self.subscribed_instruments_for_unsubscription:
+            data = {
+                "symbol": instrument,
+                "exchange": self.exchange_to_sub_unsub()
+            }
+            try:
+                response = requests.post(f"{self.websocket_url}/unsubscribe", json=data)
+                response.raise_for_status()
+                logger.info(f"Unsubscribed from {instrument}")
+            except requests.RequestException as e:
+                logger.error(f"Error unsubscribing from {instrument}: {e}")
 
     def get_order_from_frontend(self, frontend_order, user_email):
         """
@@ -281,13 +306,28 @@ class Controller2:
             self.cleanup()
 
     def cleanup(self):
-        self.unsubsribe()
+        self.unsubscribe()
         self.strategy_manager.remove_strategy(self.strategy_id)
         logger.info("Strategy cleanup completed")
+
+    @staticmethod
+    def is_trading_time():
+        ist = pytz.timezone('Asia/Kolkata')
+        now = datetime.now(ist)
+        # Check if it's a weekday (Monday = 0, Sunday = 6)
+        if now.weekday() >= 5:
+            return False
+        trading_start = now.replace(hour=9, minute=15, second=0, microsecond=0)
+        trading_end = now.replace(hour=15, minute=30, second=0, microsecond=0)
+        return trading_start <= now <= trading_end
 
     def cycling(self):
         try:
             while True:
+                if not self.is_trading_time():
+                    print("Outside trading hours. Pausing...")
+                    time.sleep(60)
+                    continue
                 if self.check_exit_conditions():
                     break
                 self.update_pnl()
@@ -449,7 +489,7 @@ class Controller2:
         unrealized_pnl = 0
         try:
             if self.leg_status == 'open':
-                current_price = self.get_ltp_websocket(self.leg_data['instrument'])
+                current_price = self.get_ltp(self.leg_data['instrument'])
                 if not current_price:
                     print("LTP not found for unrealized PNL")
                 else:

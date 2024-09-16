@@ -5,12 +5,11 @@ from .controller2 import Controller2
 from logzero import logger
 
 class StrategyManagerController2:
-    def __init__(self, websocket_client):
-        self.websocket_client = websocket_client
+    def __init__(self):
         self.strategies = {}
 
     def create_and_start_strategy(self, strategy_id, user_email, data):
-        strategy = Controller2(self.websocket_client, self, strategy_id)
+        strategy = Controller2(self, strategy_id)
         self.strategies[strategy_id] = {
             'strategy': strategy,
             'user_email': user_email,
