@@ -112,6 +112,8 @@ class AngelWebSocketClient:
 
     def on_close(self):
         logger.info("WebSocket connection closed.")
+        self.latest_prices.clear()
+        self.subscribed_instruments.clear()
 
     def on_error(self, wsapp, error):
         self.latest_prices.clear()
