@@ -3,7 +3,7 @@ from SmartApi.smartWebSocketV2 import SmartWebSocketV2
 from flask import Flask, jsonify, request
 from SmartApi.smartConnect import SmartConnect
 from core.comms.telegram.telegram import AlertBot
-from datetime import datetime, timezone
+from datetime import datetime, timezone, time as datetime_time
 from logzero import logger
 from typing import List
 import threading
@@ -12,6 +12,7 @@ import pyotp
 import time
 import json
 import os
+import pytz
 
 app = Flask(__name__)
 
@@ -147,12 +148,23 @@ class AngelWebSocketClient:
             logger.error(f"Error processing message: {str(e)}")
 
     def get_ltp(self, symbol: str) -> dict:
+        if not self.is_market_open():
+            logger.info("Outside market hours. Clearing subscribed instruments.")
+            self.subscribed_instruments.clear()
         self.subscribed_instruments.add(symbol)
         time.sleep(0.1)
         ltp = self.latest_prices.get(symbol)
         if ltp is None:
             return {"error": "LTP not available"}
         return ltp
+
+    @staticmethod
+    def is_market_open() -> bool:
+        ist = pytz.timezone('Asia/Kolkata')
+        current_time = datetime.now(ist).time()
+        market_start = datetime_time(9, 15)
+        market_end = datetime_time(15, 30)
+        return market_start <= current_time <= market_end
 
     def subscribe(self, symbols: list, exchange: str, mode: int = 1) -> bool:
         """
