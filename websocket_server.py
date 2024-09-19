@@ -162,8 +162,8 @@ class AngelWebSocketClient:
     def is_market_open() -> bool:
         ist = pytz.timezone('Asia/Kolkata')
         current_time = datetime.now(ist).time()
-        market_start = datetime_time(9, 15)
-        market_end = datetime_time(15, 30)
+        market_start = datetime_time(9, 15, 10)
+        market_end = datetime_time(15, 29, 50)
         return market_start <= current_time <= market_end
 
     def subscribe(self, symbols: list, exchange: str, mode: int = 1) -> bool:
