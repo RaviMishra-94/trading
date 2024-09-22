@@ -115,12 +115,42 @@ class AngelWebSocketClient:
         logger.info("WebSocket connection closed.")
         self.latest_prices.clear()
         self.subscribed_instruments.clear()
+        self.is_running = False
+        try:
+            logger.info(f"starting to restart websocket on_close")
+            self.connect_again('on_close')
+            time.sleep(2)
+            logger.info(f"finished to restart websocket on_close")
+        except Exception as e:
+            print(f"could not connect_again{e}")
 
     def on_error(self, wsapp, error):
         self.latest_prices.clear()
         self.subscribed_instruments.clear()
         logger.error(f"WebSocket error: {error}")
+        self.is_running = False
         self.telegram_msg(str(error))
+        try:
+            logger.info(f"starting to restart websocket on_error:{error}")
+            self.connect_again('on_error')
+            time.sleep(2)
+            logger.info(f"finished to restart websocket on_error:{error}")
+        except Exception as e:
+            print(f"could not connect_again{e}")
+
+    def connect_again(self, called_by):
+        logger.info(f"Attempting to re-login and reconnect...called by:{called_by}")
+        self.login_manager.login()
+        self.api_key = self.login_manager.apiKey
+        self.client_code = self.login_manager.client_code
+        self.auth_token = self.login_manager.auth_token
+        self.feed_token = self.login_manager.feed_token
+        self.sws = None
+        self.is_running = False
+        self.setup_websocket()
+        self.connect()
+        logger.info(f"Finished re-login and reconnect. called_by:{called_by}")
+        time.sleep(2)
 
     def connect(self):
         if not self.sws:
@@ -142,8 +172,8 @@ class AngelWebSocketClient:
             data = json.loads(message) if isinstance(message, str) else message
             transformed_data = transform_market_data(data)
             self.latest_prices[transformed_data['stockSymbol']] = transformed_data['last_traded_price']
-            # logger.debug(f"Raw message received: {message}")
-            logger.debug(f"Transformed data: {transformed_data}")
+            # print(f"Raw message received: {message}")
+            print(f"Transformed data: {transformed_data}")
         except Exception as e:
             logger.error(f"Error processing message: {str(e)}")
 
@@ -151,7 +181,6 @@ class AngelWebSocketClient:
         if not self.is_market_open():
             logger.info("Outside market hours. Clearing subscribed instruments.")
             self.subscribed_instruments.clear()
-        self.subscribed_instruments.add(symbol)
         time.sleep(0.1)
         ltp = self.latest_prices.get(symbol)
         if ltp is None:
