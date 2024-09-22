@@ -442,7 +442,7 @@ class Controller2:
                     status, entry_price = self.get_entry_price(order_id)
                     print(f"Order placed for leg with ID: {order_id} and entry price: {entry_price}")
                     return order_id, entry_price, status
-                elif result.get('status') == 1 and result.get('message') == "Token/Authorization not found":
+                elif result.get('status') == 1 and result.get('message') in ["Token/Authorization not found", "Invalid Token"]:
                     self.token = None
                     self.times_stamp = None
                     self.login()

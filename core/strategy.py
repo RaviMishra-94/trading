@@ -54,8 +54,8 @@ class Strategy:
         self.current_total_pnl = 0
         self.aggregate_realized_pnl = 0
         self.aggregate_pnl = 0
-        self.adjustment_count = 0
-        self.total_adjustment_count = 0
+        self.adjustment_count = 0 # count of only respective cylce that is running
+        self.total_adjustment_count = 0 # count of all cycles
         self.ce_prices = {}
         self.pe_prices = {}
         self.ce_instruments = []
@@ -448,17 +448,6 @@ class Strategy:
             print(f"Error in cycle: {e}")
             self.cleanup()
 
-    @staticmethod
-    def is_trading_time():
-        ist = pytz.timezone('Asia/Kolkata')
-        now = datetime.now(ist)
-        # Check if it's a weekday (Monday = 0, Sunday = 6)
-        if now.weekday() >= 5:
-            return False
-        trading_start = now.replace(hour=9, minute=15, second=0, microsecond=0)
-        trading_end = now.replace(hour=15, minute=30, second=0, microsecond=0)
-        return trading_start <= now <= trading_end
-
     def cycling(self, profit_adjustments):
         true_count = 0
         while true_count < profit_adjustments:
@@ -482,6 +471,7 @@ class Strategy:
         self.adjustment_count = true_count
         print("Profit adjustments complete, starting loss adjustments.")
 
+        loss_adjustment_made = False
         while True:
             if not self.is_trading_time():
                 print("Outside trading hours. Pausing...")
@@ -490,17 +480,34 @@ class Strategy:
             if self.check_exit_conditions():
                 self.cleanup()
                 return False
-            elif self.adjustment_loss_leg():
-                print("Loss adjustment successful.")
-                self.adjustment_count += 1
-                self.total_adjustment_count += 1
-                break
+            if not loss_adjustment_made:
+                if self.adjustment_loss_leg():
+                    print("Loss adjustment successful.")
+                    self.adjustment_count += 1
+                    self.total_adjustment_count += 1
+                    loss_adjustment_made = True
+                else:
+                    print("Loss adjustment not needed or unsuccessful.")
             else:
-                print("Loss adjustment not needed or unsuccessful.")
+                print("Monitoring EOD after loss adjustment...")
             self.update_pnl_safely()
             time.sleep(1)
+            if datetime.now() >= self.order_data['exitTime']:
+                print("Exit time reached. Exiting cycle.")
+                break
         print(f"Cycle completed. Adjustments in this cycle: {self.adjustment_count}, Total adjustments: {self.total_adjustment_count}")
         return True
+
+    @staticmethod
+    def is_trading_time():
+        ist = pytz.timezone('Asia/Kolkata')
+        now = datetime.now(ist)
+        # Check if it's a weekday (Monday = 0, Sunday = 6)
+        if now.weekday() >= 5:
+            return False
+        trading_start = now.replace(hour=9, minute=15, second=0, microsecond=0)
+        trading_end = now.replace(hour=15, minute=30, second=0, microsecond=0)
+        return trading_start <= now <= trading_end
 
     def check_exit_conditions(self):
         if self.stop_cycle_flag:
@@ -561,7 +568,7 @@ class Strategy:
                     status, entry_price = self.get_entry_price(order_id)
                     print(f"Order placed for leg with ID: {order_id} and entry price: {entry_price}")
                     return order_id, entry_price, status
-                elif result.get('status') == 1 and result.get('message') == "Token/Authorization not found":
+                elif result.get('status') == 1 and result.get('message') in ["Token/Authorization not found", "Invalid Token"]:
                     self.token = None
                     self.times_stamp = None
                     self.login()
