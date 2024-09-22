@@ -8,6 +8,7 @@ from logzero import logger
 from typing import List
 import threading
 import sqlite3
+import random
 import pyotp
 import time
 import json
@@ -95,6 +96,7 @@ class AngelWebSocketClient:
         self.latest_prices = {}
         self.subscribed_instruments = set()
         self.last_telegram_message_time = 0
+        self.last_reconnect_time = 0
         self.last_reset_date = None
         self.setup_websocket()
 
@@ -139,18 +141,31 @@ class AngelWebSocketClient:
             print(f"could not connect_again{e}")
 
     def connect_again(self, called_by):
+        current_time = time.time()
+        time_since_last_reconnect = current_time - self.last_reconnect_time
+
+        cooldown = random.uniform(5, 10)
+        if time_since_last_reconnect < cooldown:
+            logger.info(f"Reconnection attempt ignored. Cooldown period not met.")
+            return
+
         logger.info(f"Attempting to re-login and reconnect...called by:{called_by}")
-        self.login_manager.login()
-        self.api_key = self.login_manager.apiKey
-        self.client_code = self.login_manager.client_code
-        self.auth_token = self.login_manager.auth_token
-        self.feed_token = self.login_manager.feed_token
-        self.sws = None
-        self.is_running = False
-        self.setup_websocket()
-        self.connect()
-        logger.info(f"Finished re-login and reconnect. called_by:{called_by}")
-        time.sleep(2)
+        self.last_reconnect_time = current_time
+
+        try:
+            self.login_manager.login()
+            self.api_key = self.login_manager.apiKey
+            self.client_code = self.login_manager.client_code
+            self.auth_token = self.login_manager.auth_token
+            self.feed_token = self.login_manager.feed_token
+            self.sws = None
+            self.is_running = False
+            self.setup_websocket()
+            self.connect()
+            logger.info(f"Finished re-login and reconnect. called_by:{called_by}")
+            time.sleep(2)
+        except Exception as e:
+            logger.error(f"Failed to reconnect: {str(e)}")
 
     def connect(self):
         if not self.sws:
@@ -367,7 +382,6 @@ def get_ltp():
     success = angel_websocket.subscribe([symbol], exchange)
     if not success:
         return jsonify({"error": "Failed to subscribe"}), 500
-
     result = angel_websocket.get_ltp(symbol)
     if result is None:
         return jsonify({"error": "Failed to get LTP"}), 500
