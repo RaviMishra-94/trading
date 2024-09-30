@@ -1023,7 +1023,7 @@ def convert_instrument_format(instrument):
     month_map = {
         'JAN': '1', 'FEB': '2', 'MAR': '3', 'APR': '4',
         'MAY': '5', 'JUN': '6', 'JUL': '7', 'AUG': '8',
-        'SEP': '9', 'OCT': '10', 'NOV': '11', 'DEC': '12'
+        'SEP': '9', 'OCT': 'O', 'NOV': '11', 'DEC': '12' # nov, dec needs to be reviewed
     }
     last_expiry_days = {
         'BANKNIFTY': 'wednesday',
@@ -1048,7 +1048,7 @@ def convert_instrument_format(instrument):
         strike_price_and_type = instrument[date_start + 7:]
         option_type = strike_price_and_type[-2:]
         strike_price = strike_price_and_type[:-2]
-        month_num = int(month_map[month.upper()])
+        month_num = int(month_map[month.upper()] if month.upper() != 'OCT' else '10')
         year_num = int('20' + year)
         day_num = int(day)
         last_expiry_day_name = last_expiry_days.get(symbol, last_expiry_days['default'])
@@ -1056,7 +1056,7 @@ def convert_instrument_format(instrument):
         if datetime(year_num, month_num, day_num) == last_expiry_date:
             new_format = f"{symbol}{year}{month.upper()}{strike_price}{option_type}"
         else:
-            new_format = f"{symbol}{year}{month_num}{day}{strike_price}{option_type}"
+            new_format = f"{symbol}{year}{month_map[month.upper()]}{day}{strike_price}{option_type}"
         return new_format
     except Exception as e:
         print(f"An unexpected error occurred: {e}")
