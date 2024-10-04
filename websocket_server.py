@@ -198,8 +198,6 @@ class AngelWebSocketClient:
             self.subscribed_instruments.clear()
         time.sleep(0.1)
         ltp = self.latest_prices.get(symbol)
-        if ltp is None:
-            return {"error": "LTP not available"}
         return ltp
 
     @staticmethod
@@ -383,8 +381,6 @@ def get_ltp():
     if not success:
         return jsonify({"error": "Failed to subscribe"}), 500
     result = angel_websocket.get_ltp(symbol)
-    if result is None:
-        return jsonify({"error": "Failed to get LTP"}), 500
     return jsonify({symbol: result})
 
 

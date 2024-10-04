@@ -76,6 +76,7 @@ class Strategy:
             return self.get_ltp_backup(instrument)
         ltp = ltp_data.get(instrument)
         if ltp is None or ltp == 0:
+            logger.warning(f"No data received from WebSocket for {instrument}. Falling back to backup method.")
             return self.get_ltp_backup(instrument)
         return ltp
 
@@ -99,9 +100,6 @@ class Strategy:
             response = requests.post(f"{self.websocket_url}/get-ltp", json=params)
             response.raise_for_status()
             result = response.json()
-            if "error" in result:
-                logger.error(f"Error fetching LTP: {result['error']}")
-                return None
             return result
         except requests.RequestException as e:
             logger.error(f"Error connecting to WebSocket server: {e}")
