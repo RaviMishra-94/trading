@@ -974,12 +974,14 @@ class Strategy:
             max_loss_value = total_entry_value * (max_loss['value'] / 100)
         else:  # MTM
             max_loss_value = max_loss['value']
-        if self.aggregate_pnl <= -target_value or self.aggregate_pnl >= target_value:
-            logger.info(f"Target reached: Current PNL: {self.aggregate_pnl}, Target: ±{target_value}")
-            return True
-        elif self.aggregate_pnl <= -max_loss_value or self.aggregate_pnl >= max_loss_value:
-            logger.info(f"Stop loss reached: Current PNL: {self.aggregate_pnl}, Max Loss: ±{max_loss_value}")
-            return True
+        if self.aggregate_pnl < 0:
+            if abs(self.aggregate_pnl) >= max_loss_value:
+                logger.info(f"Stop loss reached: Current PNL: {self.aggregate_pnl}, Max Loss: {max_loss_value}")
+                return True
+        else:
+            if self.aggregate_pnl >= target_value:
+                logger.info(f"Target reached: Current PNL: {self.aggregate_pnl}, Target: {target_value}")
+                return True
         return False
 
 def find_new_instruments(existing_leg) -> list[str]:
