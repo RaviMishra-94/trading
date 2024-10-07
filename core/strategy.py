@@ -416,35 +416,47 @@ class Strategy:
     def cycle1(self):
         try:
             if not self.cycling(4):
+                self.cleanup()
                 return
             if not self.cycling(3):
+                self.cleanup()
                 return
-            if not self.cycling(2):
-                return
+            self.cycle_till_eod(2)
             self.cleanup()
         except Exception as e:
-            print(f"Error in cycle: {e}")
+            print(f"Error in cycle1: {e}")
             self.cleanup()
 
     def direct_cycle2(self):
         try:
             if not self.cycling(3):
+                self.cleanup()
                 return
-            if not self.cycling(2):
-                return
+            self.cycle_till_eod(2)
             self.cleanup()
         except Exception as e:
-            print(f"Error in cycle: {e}")
+            print(f"Error in direct_cycle2: {e}")
             self.cleanup()
 
     def direct_cycle3(self):
         try:
-            if not self.cycling(2):
-                return
+            self.cycle_till_eod(2)
             self.cleanup()
         except Exception as e:
-            print(f"Error in cycle: {e}")
+            print(f"Error in direct_cycle3: {e}")
             self.cleanup()
+
+    def cycle_till_eod(self, profit_adjustments):
+        try:
+            while datetime.now() < self.order_data['exitTime']:
+                if not self.cycling(profit_adjustments):
+                    return
+            logger.info("Exit time reached. Exiting cycle.")
+            message = f"Exit time reached. Closing legs"
+            self.telegram_message(message)
+        except Exception as e:
+            print(f"Error in cycle_till_eod: {e}")
+            raise
 
     def cycling(self, profit_adjustments):
         true_count = 0
@@ -455,7 +467,6 @@ class Strategy:
                 continue
             self.adjustment_count = true_count
             if self.check_exit_conditions():
-                self.cleanup()
                 return False
             elif self.adjustment_profit_leg():
                 true_count += 1
@@ -469,30 +480,22 @@ class Strategy:
         self.adjustment_count = true_count
         print("Profit adjustments complete, starting loss adjustments.")
 
-        loss_adjustment_made = False
         while True:
             if not self.is_trading_time():
                 print("Outside trading hours. Pausing...")
                 time.sleep(60)
                 continue
             if self.check_exit_conditions():
-                self.cleanup()
                 return False
-            if not loss_adjustment_made:
-                if self.adjustment_loss_leg():
-                    print("Loss adjustment successful.")
-                    self.adjustment_count += 1
-                    self.total_adjustment_count += 1
-                    loss_adjustment_made = True
-                else:
-                    print("Loss adjustment not needed or unsuccessful.")
+            if self.adjustment_loss_leg():
+                print("Loss adjustment successful.")
+                self.adjustment_count += 1
+                self.total_adjustment_count += 1
+                break
             else:
-                print("Monitoring EOD after loss adjustment...")
+                print("Loss adjustment not needed or unsuccessful.")
             self.update_pnl_safely()
             time.sleep(1)
-            if datetime.now() >= self.order_data['exitTime']:
-                print("Exit time reached. Exiting cycle.")
-                break
         print(f"Cycle completed. Adjustments in this cycle: {self.adjustment_count}, Total adjustments: {self.total_adjustment_count}")
         return True
 
@@ -975,10 +978,14 @@ class Strategy:
         if self.aggregate_pnl < 0:
             if abs(self.aggregate_pnl) >= max_loss_value:
                 logger.info(f"Stop loss reached: Current PNL: {self.aggregate_pnl}, Max Loss: {max_loss_value}")
+                message = f"Stop loss reached: Current PNL: {self.aggregate_pnl}, Max Loss: {max_loss_value}. Closing legs"
+                self.telegram_message(message)
                 return True
         else:
             if self.aggregate_pnl >= target_value:
                 logger.info(f"Target reached: Current PNL: {self.aggregate_pnl}, Target: {target_value}")
+                message = f"Target reached: Current PNL: {self.aggregate_pnl}, Target: {target_value}. Closing legs"
+                self.telegram_message(message)
                 return True
         return False
 
