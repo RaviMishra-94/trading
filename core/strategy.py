@@ -640,7 +640,8 @@ class Strategy:
             else:
                 self.entryPriceL2 = leg_entry_price
             setattr(self, leg_status, 'open')
-            self.entry_price.setdefault(leg_data.get('instrument'), {})[leg_entry_price] = leg_data.get('quantity')
+            self.entry_price.setdefault(leg_data.get('instrument'), []).append((leg_entry_price, leg_data.get('quantity')))
+            # self.entry_price.setdefault(leg_data.get('instrument'), {})[leg_entry_price] = leg_data.get('quantity')
             try:
                 success, message = DbManager.save_leg(self.strategy_id, self.user_email, leg_number,
                                                       leg_data, "open", leg_entry_price, leg_order_id)
@@ -659,7 +660,8 @@ class Strategy:
             return None
         leg_order_id, leg_exit_price, status = self.place_order('BUY', **leg_data)
         if status:
-            self.exit_price.setdefault(leg_data.get('instrument'), {})[leg_exit_price] = leg_data.get('quantity')
+            self.exit_price.setdefault(leg_data.get('instrument'), []).append((leg_exit_price, leg_data.get('quantity')))
+            # self.exit_price.setdefault(leg_data.get('instrument'), {})[leg_exit_price] = leg_data.get('quantity')
             setattr(self, leg_status, 'closed')
             try:
                 success, message = DbManager.save_leg(self.strategy_id, self.user_email, leg_number,
@@ -782,7 +784,7 @@ class Strategy:
                     self.telegram_message(adjustment_message)
                 self.update_pnl_safely()
                 self._save_pnl()
-                self.aggregate_realized_pnl += self.current_realized_pnl
+                # self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
 
         if ltp_l2 >= float(self.order_data['adjustement']) * ltp_l1:
@@ -815,7 +817,7 @@ class Strategy:
                     self.telegram_message(adjustment_message)
                 self.update_pnl_safely()
                 self._save_pnl()
-                self.aggregate_realized_pnl += self.current_realized_pnl
+                # self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
         return False
 
@@ -857,7 +859,7 @@ class Strategy:
                     self.telegram_message(adjustment_message)
                 self.update_pnl_safely()
                 self._save_pnl()
-                self.aggregate_realized_pnl += self.current_realized_pnl
+                # self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
 
         if ltp_l2 >= float(self.order_data['adjustement']) * ltp_l1:
@@ -890,7 +892,7 @@ class Strategy:
                     self.telegram_message(adjustment_message)
                 self.update_pnl_safely()
                 self._save_pnl()
-                self.aggregate_realized_pnl += self.current_realized_pnl
+                # self.aggregate_realized_pnl += self.current_realized_pnl
                 return True
         return False
 
@@ -905,10 +907,9 @@ class Strategy:
 
     def update_pnl(self):
         self.calculate_unrealized_pnl()
-        realized_pnl = self.calculate_realized_pnl()
-        realized_pnl = 0 if realized_pnl is None else realized_pnl
-        self.current_realized_pnl = realized_pnl
-        self.current_total_pnl = realized_pnl + self.current_unrealized_pnl
+        current_realized_pnl = self.calculate_realized_pnl()
+        self.aggregate_realized_pnl = current_realized_pnl
+        self.current_total_pnl = self.aggregate_realized_pnl + self.current_unrealized_pnl
         self.aggregate_pnl = self.aggregate_realized_pnl + self.current_unrealized_pnl
         print(f"P&L - Realized: {self.aggregate_realized_pnl}, Unrealized: {self.current_unrealized_pnl}, Total: {self.aggregate_pnl}")
 
@@ -951,27 +952,29 @@ class Strategy:
     def calculate_realized_pnl(self):
         realized_pnl = 0
         try:
-            for instrument, entry_data in self.entry_price.items():
+            for instrument, entry_data_list in self.entry_price.items():
                 if instrument in self.exit_price:
-                    for entry_price, entry_quantity in entry_data.items():
-                        for exit_price, exit_quantity in self.exit_price[instrument].items():
-                            closed_quantity = min(float(entry_quantity), float(exit_quantity))
-                            realized_pnl += (float(entry_price) - float(exit_price)) * closed_quantity
-                            return realized_pnl
-            print(f"Calculated realized PNL: {self.current_realized_pnl}")
+                    exit_data_list = self.exit_price[instrument]
+                    for (entry_price, entry_quantity), (exit_price, exit_quantity) in zip(entry_data_list,
+                                                                                          exit_data_list):
+                        quantity = min(float(entry_quantity), float(exit_quantity))
+                        realized_pnl += (float(entry_price) - float(exit_price)) * quantity
+
+            print(f"Calculated realized PNL: {realized_pnl}")
+            return realized_pnl
         except Exception as e:
             print(f"Error calculating realized PNL: {e}")
+            return 0
 
     def check_target_or_stoploss(self):
         target = self.order_data['target']
         max_loss = self.order_data['maxLoss']
+        total_entry_value = float(self.entryPriceL1) * float(self.leg1_data['quantity']) + float(self.entryPriceL2) * float(self.leg2_data['quantity'])
         if target['type'] == 'Percentage':
-            total_entry_value = float(self.entryPriceL1) * float(self.leg1_data['quantity']) + float(self.entryPriceL2) * float(self.leg2_data['quantity'])
             target_value = total_entry_value * (target['value'] / 100)
         else:  # MTM
             target_value = target['value']
         if max_loss['type'] == 'Percentage':
-            total_entry_value = float(self.entryPriceL1) * float(self.leg1_data['quantity']) + float(self.entryPriceL2) * float(self.leg2_data['quantity'])
             max_loss_value = total_entry_value * (max_loss['value'] / 100)
         else:  # MTM
             max_loss_value = max_loss['value']
