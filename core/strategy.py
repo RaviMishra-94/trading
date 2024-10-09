@@ -9,11 +9,12 @@ from logzero import logger
 from typing import Set
 import requests
 import sqlite3
+import random
 import json
 import time
+import pytz
 import re
 import os
-import pytz
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'scrip_master.db')
@@ -120,9 +121,26 @@ class Strategy:
         :param instruments, exchange_to_sub_unsub = NFO or BFO
         :return: results: dictionary {instrument:ltp,....}
         """
-        results = self.market_data.live_data_full_symbol_dict(instruments, self.exchange_to_sub_unsub())
-        print("used market data for opposite type instrument")
-        return results
+        max_retries = 3
+        retry_count = 0
+
+        while retry_count < max_retries:
+            try:
+                results = self.market_data.live_data_full_symbol_dict(instruments, self.exchange_to_sub_unsub())
+                if isinstance(results, dict) and "error" not in results:
+                    print("Used market data for opposite type instrument")
+                    return results
+                else:
+                    raise Exception(f"Error in results: {results}")
+            except Exception as e:
+                retry_count += 1
+                if retry_count < max_retries:
+                    wait_time = random.uniform(1, 3)
+                    print(f"Attempt {retry_count} failed. Retrying in {wait_time:.2f} seconds...")
+                    time.sleep(wait_time)
+                else:
+                    print(f"All {max_retries} attempts failed. Last error: {str(e)}")
+                    return {"error": str(e)}
 
     def exchange_to_sub_unsub(self):
         if self.exchange == 'NSE':
@@ -471,6 +489,9 @@ class Strategy:
             elif self.adjustment_profit_leg():
                 true_count += 1
                 self.total_adjustment_count += 1
+                self.update_pnl_safely()
+                pnl_message = f"P&L - Realized: {self.aggregate_realized_pnl}, Unrealized: {self.current_unrealized_pnl}, Total: {self.aggregate_pnl}"
+                self.telegram_message(pnl_message)
                 print(f"Profit adjustment successful. True count: {true_count}")
             else:
                 print("Profit adjustment not needed or unsuccessful.")
@@ -491,6 +512,9 @@ class Strategy:
                 print("Loss adjustment successful.")
                 self.adjustment_count += 1
                 self.total_adjustment_count += 1
+                self.update_pnl_safely()
+                pnl_message = f"P&L - Realized: {self.aggregate_realized_pnl}, Unrealized: {self.current_unrealized_pnl}, Total: {self.aggregate_pnl}"
+                self.telegram_message(pnl_message)
                 break
             else:
                 print("Loss adjustment not needed or unsuccessful.")
