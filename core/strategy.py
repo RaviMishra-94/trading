@@ -62,6 +62,8 @@ class Strategy:
         self.ce_instruments = []
         self.pe_instruments = []
         self.all_instruments = []
+        self.ltp_l1 = 0
+        self.ltp_l2 = 0
         self.subscribed_instruments_for_unsubscription = set()
         self.load_session()
         self.login()
@@ -353,9 +355,7 @@ class Strategy:
             'adjustment_count': self.total_adjustment_count,
             'email': self.user_email,
             'entryPriceL1': self.entryPriceL1,
-            'entryPriceL2': self.entryPriceL2,
-            'exitPriceL1': next(iter(self.exit_price.get(self.leg1_data.get('instrument'), {}).keys()), None),
-            'exitPriceL2': next(iter(self.exit_price.get(self.leg2_data.get('instrument'), {}).keys()), None),
+            'entryPriceL2': self.entryPriceL2
         }
 
 
@@ -543,6 +543,9 @@ class Strategy:
             return True
         if self.check_target_or_stoploss():
             print("Target or stoploss reached. Exiting cycle.")
+            return True
+        if float(self.ltp_l1) < 5 and float(self.ltp_l2) < 5:
+            print("Premia of leg1 and leg2 below 5, exiting.")
             return True
         return False
 
@@ -777,6 +780,8 @@ class Strategy:
         if ltp_l1 is None or ltp_l2 is None:
             print("Failed to retrieve LTP after maximum retries. Aborting adjustment.")
             return False
+        self.ltp_l1 = ltp_l1
+        self.ltp_l2 = ltp_l2
         print(self.leg1_data['instrument'], "price:", ltp_l1, self.leg2_data['instrument'], "price:", ltp_l2)
         if ltp_l1 >= float(self.order_data['adjustement']) * ltp_l2:
             new_leg_instrument, new_price = self.select_nearest_price_leg(self.leg1_data['instrument'])
@@ -852,6 +857,8 @@ class Strategy:
         if ltp_l1 is None or ltp_l2 is None:
             print("Failed to retrieve LTP after maximum retries. Aborting adjustment.")
             return False
+        self.ltp_l1 = ltp_l1
+        self.ltp_l2 = ltp_l2
         print(self.leg1_data['instrument'], "price:", ltp_l1, self.leg2_data['instrument'], "price:", ltp_l2)
         if ltp_l1 >= float(self.order_data['adjustement']) * ltp_l2:
             new_leg_instrument, new_price = self.select_nearest_price_leg(self.leg2_data['instrument'])
