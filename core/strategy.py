@@ -534,15 +534,16 @@ class Strategy:
         trading_end = now.replace(hour=15, minute=30, second=0, microsecond=0)
         return trading_start <= now <= trading_end
 
-    @staticmethod
-    def is_valid_ltp(ltp):
-        if ltp is None or ltp == '':
-            return False
+    def check_minimum_ltp_condition(self):
         try:
-            float_ltp = float(ltp)
-            return float_ltp > 0
+            if (self.ltp_l1 is not None and self.ltp_l1 != '' and float(self.ltp_l1) > 0 and
+                    self.ltp_l2 is not None and self.ltp_l2 != '' and float(self.ltp_l2) > 0):
+                if float(self.ltp_l1) < 5 and float(self.ltp_l2) < 5:
+                    print("Premia of leg1 and leg2 below 5, exiting.")
+                    return True
         except ValueError:
-            return False
+            print("Invalid LTP values detected. Skipping LTP-based exit condition.")
+        return False
 
     def check_exit_conditions(self):
         if self.stop_cycle_flag:
@@ -554,10 +555,8 @@ class Strategy:
         if self.check_target_or_stoploss():
             print("Target or stoploss reached. Exiting cycle.")
             return True
-        if self.is_valid_ltp(self.ltp_l1) and self.is_valid_ltp(self.ltp_l2):
-            if float(self.ltp_l1) < 5 and float(self.ltp_l2) < 5:
-                print("Premia of leg1 and leg2 below 5, exiting.")
-                return True
+        if self.check_minimum_ltp_condition():
+            return True
         return False
 
     def update_pnl_safely(self):
