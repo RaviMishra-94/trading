@@ -12,6 +12,7 @@ import time
 import re
 import os
 import pytz
+import random
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 db_filename = os.path.join(script_dir, 'scrip_master.db')
@@ -130,6 +131,7 @@ class Controller2:
             return self.get_ltp_backup(instrument)
         ltp = ltp_data.get(instrument)
         if ltp is None or ltp == 0:
+            logger.warning(f"No data received from WebSocket for {instrument}. Falling back to backup method.")
             return self.get_ltp_backup(instrument)
         return ltp
 
@@ -166,9 +168,26 @@ class Controller2:
         :param instruments, exchange_to_sub_unsub = NFO or BFO
         :return: results: dictionary {instrument:ltp,....}
         """
-        results = self.market_data.live_data_full_symbol_dict(instruments, self.exchange_to_sub_unsub())
-        print("used market data for opposite type instrument")
-        return results
+        max_retries = 3
+        retry_count = 0
+
+        while retry_count < max_retries:
+            try:
+                results = self.market_data.live_data_full_symbol_dict(instruments, self.exchange_to_sub_unsub())
+                if isinstance(results, dict) and "error" not in results:
+                    print("Used market data for opposite type instrument")
+                    return results
+                else:
+                    raise Exception(f"Error in results: {results}")
+            except Exception as e:
+                retry_count += 1
+                if retry_count < max_retries:
+                    wait_time = random.uniform(1, 3)
+                    print(f"Attempt {retry_count} failed. Retrying in {wait_time:.2f} seconds...")
+                    time.sleep(wait_time)
+                else:
+                    print(f"All {max_retries} attempts failed. Last error: {str(e)}")
+                    return {"error": str(e)}
 
     def exchange_to_sub_unsub(self):
         if self.exchange == 'NSE':
@@ -536,7 +555,7 @@ def convert_instrument_format(instrument):
     month_map = {
         'JAN': '1', 'FEB': '2', 'MAR': '3', 'APR': '4',
         'MAY': '5', 'JUN': '6', 'JUL': '7', 'AUG': '8',
-        'SEP': '9', 'OCT': '10', 'NOV': '11', 'DEC': '12'
+        'SEP': '9', 'OCT': 'O', 'NOV': '11', 'DEC': '12' # nov, dec needs to be reviewed
     }
     last_expiry_days = {
         'BANKNIFTY': 'wednesday',
@@ -561,7 +580,7 @@ def convert_instrument_format(instrument):
         strike_price_and_type = instrument[date_start + 7:]
         option_type = strike_price_and_type[-2:]
         strike_price = strike_price_and_type[:-2]
-        month_num = int(month_map[month.upper()])
+        month_num = int(month_map[month.upper()] if month.upper() != 'OCT' else '10')
         year_num = int('20' + year)
         day_num = int(day)
         last_expiry_day_name = last_expiry_days.get(symbol, last_expiry_days['default'])
@@ -569,7 +588,7 @@ def convert_instrument_format(instrument):
         if datetime(year_num, month_num, day_num) == last_expiry_date:
             new_format = f"{symbol}{year}{month.upper()}{strike_price}{option_type}"
         else:
-            new_format = f"{symbol}{year}{month_num}{day}{strike_price}{option_type}"
+            new_format = f"{symbol}{year}{month_map[month.upper()]}{day}{strike_price}{option_type}"
         return new_format
     except Exception as e:
         print(f"An unexpected error occurred: {e}")
