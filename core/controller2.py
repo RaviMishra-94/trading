@@ -512,40 +512,45 @@ class Controller2:
                 if not current_price:
                     print("LTP not found for unrealized PNL")
                 else:
-                    unrealized_pnl = (float(self.entryPrice) - current_price) * float(self.leg_data['quantity'])
+                    unrealized_pnl = (float(self.entryPrice) - float(current_price)) * float(self.leg_data['quantity'])
                     log1 = {
                         "timestamp": datetime.now().isoformat(),
-                        "entryPriceL1": self.entryPrice,
+                        "entryPrice": self.entryPrice,
                         "current_price": current_price,
-                        "leg1_qty": self.leg_data['quantity'],
-                        "unrealized_pnl1": unrealized_pnl
+                        "quantity": self.leg_data['quantity'],
+                        "unrealized_pnl": unrealized_pnl
                     }
                     logger.info(f"Unrealized PNL Data: {json.dumps(log1)}")
-                    self.unrealized_pnl = unrealized_pnl
             else:
                 logger.info("leg not open")
+            self.unrealized_pnl = unrealized_pnl
         except Exception as e:
             print(f"unrealized pnl issue: {e}")
 
     def check_target_or_stoploss(self):
         target = self.order_data['target']
         max_loss = self.order_data['maxLoss']
+        total_entry_value = float(self.entryPrice) * float(self.leg_data['quantity'])
         if target['type'] == 'Percentage':
-            total_entry_value = float(self.entryPrice) * float(self.leg_data['quantity'])
             target_value = total_entry_value * (target['value'] / 100)
         else:  # MTM
             target_value = target['value']
         if max_loss['type'] == 'Percentage':
-            total_entry_value = float(self.entryPrice) * float(self.leg_data['quantity'])
             max_loss_value = total_entry_value * (max_loss['value'] / 100)
         else:  # MTM
             max_loss_value = max_loss['value']
-        if self.unrealized_pnl <= -target_value or self.unrealized_pnl >= target_value:
-            logger.info(f"Target reached: Current PNL: {self.unrealized_pnl}, Target: ±{target_value}")
-            return True
-        elif self.unrealized_pnl <= -max_loss_value or self.unrealized_pnl >= max_loss_value:
-            logger.info(f"Stop loss reached: Current PNL: {self.unrealized_pnl}, Max Loss: ±{max_loss_value}")
-            return True
+        if self.unrealized_pnl < 0:
+            if abs(self.unrealized_pnl) >= max_loss_value:
+                logger.info(f"Stop loss reached: Current PNL: {self.unrealized_pnl}, Max Loss: {max_loss_value}")
+                message = f"Stop loss reached: Current PNL: {self.unrealized_pnl}, Max Loss: {max_loss_value}. Closing leg"
+                self.telegram_message(message)
+                return True
+        else:
+            if self.unrealized_pnl >= target_value:
+                logger.info(f"Target reached: Current PNL: {self.unrealized_pnl}, Target: {target_value}")
+                message = f"Target reached: Current PNL: {self.unrealized_pnl}, Target: {target_value}. Closing leg"
+                self.telegram_message(message)
+                return True
         return False
 
 # converts symbol from frontend format(angelone) to the format required by the Jainam API

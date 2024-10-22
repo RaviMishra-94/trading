@@ -963,7 +963,7 @@ class Strategy:
                 if not current_price:
                     print("LTP not found for leg 1 unrealized PNL")
                 else:
-                    unrealized_pnl1 = (float(self.entryPriceL1) - current_price) * float(self.leg1_data['quantity'])
+                    unrealized_pnl1 = (float(self.entryPriceL1) - float(current_price)) * float(self.leg1_data['quantity'])
                     log1 = {
                         "timestamp": datetime.now().isoformat(),
                         "entryPriceL1": self.entryPriceL1,
@@ -977,7 +977,7 @@ class Strategy:
                 if not current_price:
                     print("LTP not found for leg 1 unrealized PNL")
                 else:
-                    unrealized_pnl2 = (float(self.entryPriceL2) - current_price) * float(self.leg2_data['quantity'])
+                    unrealized_pnl2 = (float(self.entryPriceL2) - float(current_price)) * float(self.leg2_data['quantity'])
                     log2 = {
                         "timestamp": datetime.now().isoformat(),
                         "entryPriceL2": self.entryPriceL2,
