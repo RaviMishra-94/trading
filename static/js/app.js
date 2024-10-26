@@ -77,16 +77,22 @@ async function initializePNLData() {
 
     // Populate the date dropdown
     const dateSelect = document.getElementById('dateSelect');
-    dateSelect.innerHTML = '<option value="">Select Date</option>';
+    if (!dateSelect) return;
+
+    // Clone and replace the select element to remove old event listeners
+    const newDateSelect = dateSelect.cloneNode(true);
+    dateSelect.parentNode.replaceChild(newDateSelect, dateSelect);
+
+    newDateSelect.innerHTML = '<option value="">Select Date</option>';
     availableDates.forEach(date => {
         const option = document.createElement('option');
         option.value = date;
         option.textContent = date;
-        dateSelect.appendChild(option);
+        newDateSelect.appendChild(option);
     });
 
-    // Add event listener to the date select
-    dateSelect.addEventListener('change', function() {
+    // Add event listener to the new date select
+    newDateSelect.addEventListener('change', function() {
         if (this.value) {
             updateBarChart(this.value);
         }
@@ -94,7 +100,7 @@ async function initializePNLData() {
 
     // Update the chart with the first available date
     if (availableDates.length > 0) {
-        dateSelect.value = availableDates[0];
+        newDateSelect.value = availableDates[0];
         updateBarChart(availableDates[0]);
     }
 }
