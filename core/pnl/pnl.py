@@ -45,7 +45,7 @@ class Pnl:
 
                         if quantity <= open_qty:
                             avg_open_price = open_cost / open_qty if open_qty else 0
-                            pnl = (price - avg_open_price) * quantity
+                            pnl = (avg_open_price - price) * quantity
                             strategy_pnl[strategy_id]['pnl'] += pnl
                             if not strategy_pnl[strategy_id]['date'] or strategy_date > strategy_pnl[strategy_id][
                                 'date']:

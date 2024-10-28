@@ -538,7 +538,7 @@ class Strategy:
         try:
             if (self.ltp_l1 is not None and self.ltp_l1 != '' and float(self.ltp_l1) > 0 and
                     self.ltp_l2 is not None and self.ltp_l2 != '' and float(self.ltp_l2) > 0):
-                if float(self.ltp_l1) < 5 and float(self.ltp_l2) < 5:
+                if float(self.ltp_l1) < 2 and float(self.ltp_l2) < 2:
                     print("Premia of leg1 and leg2 below 5, exiting.")
                     return True
         except ValueError:
