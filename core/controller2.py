@@ -512,7 +512,7 @@ class Controller2:
                 if not current_price:
                     print("LTP not found for unrealized PNL")
                 else:
-                    unrealized_pnl = (float(self.entryPrice) - float(current_price)) * float(self.leg_data['quantity'])
+                    unrealized_pnl = (float(current_price) - float(self.entryPrice)) * float(self.leg_data['quantity'])
                     log1 = {
                         "timestamp": datetime.now().isoformat(),
                         "entryPrice": self.entryPrice,
