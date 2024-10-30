@@ -9,11 +9,10 @@ from flask_socketio import SocketIO
 from bson.objectid import ObjectId
 from urllib.parse import urlencode
 from flask_pymongo import PyMongo
-from multiprocessing import Process
 from threading import Thread
 from core.pnl.pnl import Pnl
+from waitress import serve
 import websocket_server
-from typing import Set
 import requests
 import sqlite3
 import time
@@ -312,33 +311,30 @@ def stop_strategy_controller2():
     success = strategy_manager_controller2.stop_strategy(strategy_id)
     return jsonify({'success': success})
 
-def emit_strategy_status():
+
+def background_tasks():
     while True:
         try:
-            # print("emiting controller 111111")
+            # Emit strategy status
             for strategy_id, strategy in strategy_manager.strategies.items():
                 status = strategy['strategy'].get_status()
                 socketio.emit('strategy_update', {
                     'strategy_id': strategy_id,
                     'status': status
                 })
-        except Exception as e:
-            print(f"Error in emit_strategy_status: {str(e)}")
-        time.sleep(1)
 
-def emit_strategy_status_controller2():
-    while True:
-        try:
-            # print("emiting contorller 22222222")
+            # Emit controller2 status
             for strategy_id, strategy in strategy_manager_controller2.strategies.items():
                 status = strategy['strategy'].get_status()
                 socketio.emit('strategy_update_controller2', {
                     'strategy_id': strategy_id,
                     'status': status
                 })
+
+            time.sleep(1)
         except Exception as e:
-            print(f"Error in emit_strategy_status_controller2: {str(e)}")
-        time.sleep(1)
+            print(f"Error in background tasks: {e}")
+            time.sleep(5)
 
 def schedule_database_updates():
     while True:
@@ -387,22 +383,17 @@ def update_db():
 
 
 if __name__ == '__main__':
-    flask_thread = Thread(target=app.run, kwargs={'port': 5000})
-    flask_thread.start()
+    # Start background threads
+    background_thread = Thread(target=background_tasks, daemon=True)
+    background_thread.start()
 
-    socketio.start_background_task(emit_strategy_status)
-    socketio.start_background_task(emit_strategy_status_controller2)
-
-    update_db()
-
-    db_update_thread = Thread(target=schedule_database_updates)
+    db_update_thread = Thread(target=schedule_database_updates, daemon=True)
     db_update_thread.start()
 
-    try:
-        while True:
-            pass
-    except KeyboardInterrupt:
-        print("Shutting down...")
-        flask_thread.join()
-        db_update_thread.join()
+    # Initial database update
+    update_db()
+
+    # Run Flask app with Waitress
+    print("Starting server with Waitress...")
+    serve(app, host='0.0.0.0', port=5000, threads=32, url_scheme='http')
 
