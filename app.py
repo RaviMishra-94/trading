@@ -31,8 +31,8 @@ app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=24)
 mongo = PyMongo(app)
 
 # Configuration for Google OAuth
-GOOGLE_CLIENT_ID = '969586382373-uu92plprqnetpsr4k668u6lbmmtnu59k.apps.googleusercontent.com'
-GOOGLE_CLIENT_SECRET = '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'
+GOOGLE_CLIENT_ID = ''
+GOOGLE_CLIENT_SECRET = ''
 GOOGLE_DISCOVERY_URL = "https://accounts.google.com/.well-known/openid-configuration"
 
 # Setup Flask-Login
@@ -216,7 +216,7 @@ def get_symbol_name():
         return jsonify({"error@route": str(error), "status": 1}), 500
 
 
-def get_matching_names(symbol: str) -> Set[str]:
+def get_matching_names(symbol: str) -> set[str]:
     conn = sqlite3.connect(db_filename)
     cursor = conn.cursor()
     try:
